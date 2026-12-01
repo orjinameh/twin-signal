@@ -286,10 +286,12 @@ export default function EvidencePage() {
             <Row k="Live health factor" v={String(data.stateAtRecording["liveHealthFactor"])} />
           </dl>
           <p className="mt-2 text-[11px] text-warn">
-            Open liveness limitation: a contract in debt receives no callbacks, and the gate now owes the system
-            contract more than it holds. That does not change any hash above — they are mined — but a fresh pair
-            would not fire until the gate is funded. The negative cases and the rescue either side of it are
-            unaffected.
+            Open liveness limitation: the recorded runs above were made when the gate held a working lREACT
+            balance. That state has since drifted and this page does not re-read it live. Nothing here changes
+            any hash above — they are mined — but reproducing a fresh pair depends on the gate being funded.
+            Note that `SYSTEM.debt` is a fee ledger, not a gate lock: a reaction can succeed and still leave
+            debt recorded (we observed `pay()` reverting while the reaction succeeded), so do not read a
+            non-zero debt figure as proof that callbacks are blocked.
           </p>
         </div>
       </Section>
