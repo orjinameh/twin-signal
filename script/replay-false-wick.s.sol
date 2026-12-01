@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.29;
 
-import { Script } from "forge-std/Script.sol";
-import { PriceBeacon } from "../contracts/PriceBeacon.sol";
-import { PoolBeacon } from "../contracts/PoolBeacon.sol";
-import { PositionVault } from "../contracts/PositionVault.sol";
+import {Script} from "forge-std/Script.sol";
+import {PriceBeacon} from "../contracts/PriceBeacon.sol";
+import {PoolBeacon} from "../contracts/PoolBeacon.sol";
+import {PositionVault} from "../contracts/PositionVault.sol";
 
 /// @title replay-false-wick
 /// @notice A03 False-Wick Replay Lab (callable independently of the UI flag).

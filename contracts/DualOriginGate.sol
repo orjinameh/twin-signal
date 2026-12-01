@@ -43,6 +43,7 @@ contract DualOriginGate is AbstractReactive {
 
     // ---- policy ----
     uint256 public freshnessWindow; // seconds; start 3s, tunable
+    uint256 public constant CLOCK_SKEW = 30; // tolerance for cross-chain clock drift + processing
     uint256 public immutable repayCap; // per-rescue cap, 1e18
     uint256 public immutable targetHealthFactor; // 1e18; lift HF above target
     address public owner;
@@ -198,7 +199,11 @@ contract DualOriginGate is AbstractReactive {
         uint256 tsA = slot.ts;
         uint256 tsB = ts;
         uint256 d = tsA > tsB ? tsA - tsB : tsB - tsA; // |tsA - tsB|
-        if (d > freshnessWindow) {
+        // each origin must itself be fresh vs this chain's clock, and not future-dated
+        bool freshNow = !(tsB > block.timestamp + CLOCK_SKEW) && !(tsA > block.timestamp + CLOCK_SKEW)
+            && !(block.timestamp > tsA + freshnessWindow + CLOCK_SKEW)
+            && !(block.timestamp > tsB + freshnessWindow + CLOCK_SKEW);
+        if (d > freshnessWindow || !freshNow) {
             // too late: reset to the fresher single origin, no callback
             delete slots[key];
             slots[key] = Slot({
