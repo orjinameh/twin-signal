@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.29;
 
-import {Script} from "forge-std/Script.sol";
+import {Script, console2} from "forge-std/Script.sol";
 import {PriceBeacon} from "../contracts/PriceBeacon.sol";
 import {PositionVault} from "../contracts/PositionVault.sol";
 import {RescueGate} from "../contracts/RescueGate.sol";
@@ -38,6 +38,6 @@ contract DeployBase is Script {
     }
 
     function _log(string memory name, address a) internal pure {
-        // emitted to console by forge; address printed
+        console2.log(name, a);
     }
 }

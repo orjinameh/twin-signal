@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.29;
 
-import {Script} from "forge-std/Script.sol";
+import {Script, console2} from "forge-std/Script.sol";
 import {DualOriginGate} from "../contracts/DualOriginGate.sol";
 
 /// @notice Deploy the reactive contract on Reactive Lasna (5318007).
@@ -37,5 +37,6 @@ contract DeployReactive is Script {
             gasLimit
         );
         vm.stopBroadcast();
+        console2.log("DualOriginGate", address(gate));
     }
 }
