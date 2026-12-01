@@ -146,5 +146,4 @@ origin timestamps 2 s apart. **No transaction reached the destination**: `Rescue
 recorded many callback requests for the same chain from other contracts in that window. The gate's
 `SYSTEM.debt` is `0`, so this is not the debt condition described elsewhere.
 
-This is why the latency evidence records zero completed loops; see `out/20_latency_evidence.md` in the
-project workspace.
+This is why the latency evidence records zero completed loops.
