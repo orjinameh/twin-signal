@@ -67,12 +67,13 @@ export default function Home() {
           <nav aria-label="Primary" className="flex items-center gap-1 text-sm">
             <Link href="/replay" className="inline-flex min-h-[var(--tap)] items-center rounded-md px-3 text-text-muted hover:text-accent">Replay</Link>
             <Link href="/setup" className="inline-flex min-h-[var(--tap)] items-center rounded-md px-3 text-text-muted hover:text-accent">Setup</Link>
+            <Link href="/evidence" className="inline-flex min-h-[var(--tap)] items-center rounded-md px-3 text-text-muted hover:text-accent">Evidence</Link>
           </nav>
         </div>
         <h1 className="max-w-3xl text-[var(--fs-h1)] font-semibold leading-[var(--lh-tight)] sm:text-2xl">
           Two independent chains must agree before anything touches your position.
         </h1>
-        <p className="mt-2 max-w-2xl text-text-muted">
+        <p className="mt-2 max-w-2xl text-text-muted" data-testid="claim">
           <strong className="text-text">One chain alone cannot trigger a repay.</strong> A Reactive contract on Lasna
           subscribes to two independent origins; an authenticated callback rescues a lending position from a price wick
           with a capped partial repay only when <em>both</em> report danger inside a {windowSeconds}s freshness window.
@@ -90,6 +91,9 @@ export default function Home() {
           </Link>
           <Link href="/setup" className="inline-flex min-h-[var(--tap)] items-center rounded-md border border-border-strong px-4 text-sm font-medium text-text-muted hover:border-accent hover:text-accent">
             Setup &amp; trust model
+          </Link>
+          <Link href="/evidence" className="inline-flex min-h-[var(--tap)] items-center rounded-md border border-border-strong px-4 text-sm font-medium text-text-muted hover:border-accent hover:text-accent">
+            Evidence · no wallet needed
           </Link>
         </div>
       </header>
@@ -152,7 +156,7 @@ export default function Home() {
       </section>
 
       {/* explorer links */}
-      <section aria-label="Explorer proof" className="mb-5 flex flex-wrap gap-2 text-xs">
+      <section aria-label="Explorer proof" className="mb-5 flex flex-wrap gap-2 text-xs" data-testid="explorer-proof">
         <LinkChip label="Origin A tx" href={data?.originATx ? explorerTx("base", data.originATx) : null} chain={chains.base.name} />
         <LinkChip label="Origin B tx" href={data?.originBTx ? explorerTx("unichain", data.originBTx) : null} chain={chains.unichain.name} />
         <LinkChip label="Callback tx" href={data?.callbackTx ? explorerTx("base", data.callbackTx) : null} chain={chains.base.name} />

@@ -38,7 +38,7 @@ export default function SetupPage() {
 
   return (
     <main id="main" className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-      <nav className="mb-4 text-sm"><Link href="/" className="inline-flex min-h-[var(--tap)] items-center text-text-muted hover:text-accent">← Dashboard</Link></nav>
+      <nav className="mb-4 text-sm"><Link href="/" className="inline-flex min-h-[var(--tap)] items-center text-text-muted hover:text-accent">← Dashboard</Link> <span className="text-text-dim">·</span> <Link href="/evidence" className="inline-flex min-h-[var(--tap)] items-center text-text-muted hover:text-accent">Evidence</Link></nav>
       <h1 className="text-[var(--fs-h1)] font-semibold">Setup &amp; proof</h1>
       <p className="mt-1 max-w-2xl text-sm text-text-muted">
         Deployed addresses, policy, native subscriptions, funding/debt, and honest labels. All reads are public; no keys.

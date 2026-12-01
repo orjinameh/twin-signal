@@ -23,7 +23,7 @@ export default function ReplayPage() {
 
   return (
     <main id="main" className="mx-auto max-w-3xl px-4 py-8 sm:px-6">
-      <nav className="mb-4 text-sm"><Link href="/" className="text-text-muted hover:text-accent">← Dashboard</Link></nav>
+      <nav className="mb-4 text-sm"><Link href="/" className="text-text-muted hover:text-accent">← Dashboard</Link> <span className="text-text-dim">·</span> <Link href="/evidence" className="text-text-muted hover:text-accent">Evidence</Link></nav>
       <h1 className="text-[var(--fs-h1)] font-semibold">False-Wick Replay Lab</h1>
       <p className="mt-1 text-sm text-text-muted">
         Watch one chain lie, then the second chain agree. Deterministic recorded sequence; no new on-chain authority.
@@ -47,9 +47,9 @@ export default function ReplayPage() {
             body={`Different chain + emitter + failure mode. Badge: 2/2 — RESCUED. One authenticated callback. Repay ${wei(fx.repayAmount)} ETH (cap ${wei(fx.repayCap)} ETH). HF ${n2(fx.healthFactorBefore)} → ${n2(fx.healthFactorAfter)}.`} />
         </ol>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4" data-testid="replay-stats">
-          <Stat k="1/2 callbacks" v="0" />
-          <Stat k="2/2 callbacks" v="1" />
+      <div className="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4" data-testid="replay-stats" data-callbacks={step === "1/2" ? "0" : step === "2/2" ? "1" : "pending"}>
+          <Stat k="1/2 callbacks" v={step === "1/2" || step === "2/2" ? "0" : "—"} />
+          <Stat k="2/2 callbacks" v={step === "2/2" ? "1" : "0"} />
           <Stat k="HF before" v={n2(fx.healthFactorBefore)} />
           <Stat k="HF after" v={n2(fx.healthFactorAfter)} />
         </div>
