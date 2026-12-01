@@ -404,11 +404,12 @@ export async function GET(req: Request) {
       ? Math.abs((a!.timestamp ?? 0) - (b!.timestamp ?? 0)) <= windowSeconds
       : true;
     const ageOk = (o: OriginView | null) => o == null || (o.timestamp != null && now - o.timestamp <= windowSeconds + 5);
-    if (both && fresh && ageOk(a) && ageOk(b)) {
-      // rescue event not yet seen; still surface agreement
-      resp.gateState = "2/2_RESCUED";
-    } else if (a || b) {
+    // NOTE: 2/2_RESCUED is only claimed above when a real RescueExecuted callback exists.
+    // Two danger origins without a delivered callback are still only authorization, not rescue.
+    if (a || b) {
       resp.gateState = "1/2_NO_ACTION";
+      // both origins inside window but callback not yet observed: still honestly pending, not "rescued"
+      if (both && fresh && ageOk(a) && ageOk(b)) resp.gateState = "1/2_NO_ACTION";
       // stale single origin
       const onlyTs = (a ?? b)?.timestamp ?? null;
       if (onlyTs != null && now - onlyTs > windowSeconds + 5 && !both) resp.gateState = "STALE";
