@@ -183,12 +183,22 @@ export async function GET(req: Request) {
 
   const anyConfigured = Boolean(priceBeacon || poolBeacon || rescueGate || vault || reactive);
   if (!anyConfigured) {
-    // No contracts configured: honest empty + offer recorded replay separately (/replay).
-    resp.note =
-      "No contracts configured. Set NEXT_PUBLIC_PRICE_BEACON_ADDRESS / POOL_BEACON_ADDRESS / RESCUE_GATE_ADDRESS / POSITION_VAULT_ADDRESS / REACTIVE_CONTRACT_ADDRESS, or open /replay for a recorded replay.";
-    resp.originA.sourceStatus = "not_configured";
-    resp.originB.sourceStatus = "not_configured";
-    return NextResponse.json(resp);
+    // No contracts configured: honest recorded replay (labeled, never fabricated) + pointer.
+    return NextResponse.json({
+      ...baseResponse(),
+      ...replayFixture,
+      ok: true,
+      empty: false,
+      cached: true,
+      recorded: true,
+      note:
+        "No contracts configured. Showing recorded replay (not live on-chain data), clearly labeled. Set NEXT_PUBLIC_PRICE_BEACON_ADDRESS / POOL_BEACON_ADDRESS / RESCUE_GATE_ADDRESS / POSITION_VAULT_ADDRESS / REACTIVE_CONTRACT_ADDRESS for live reads, or open /replay.",
+      originA: { ...emptyOrigin("A", BASE_SEPOLIA_CHAIN_ID, chains.base.name), ...(replayFixture.originA as object), sourceStatus: "recorded" },
+      originB: { ...emptyOrigin("B", UNICHAIN_SEPOLIA_CHAIN_ID, chains.unichain.name), ...(replayFixture.originB as object), sourceStatus: "recorded" },
+      callbackProxy: addresses.callbackProxy(),
+      chains: resp.chains,
+      sourceStatus: { cached: "no contracts configured" },
+    });
   }
 
   const baseClient = client(chains.base.rpcUrl);
