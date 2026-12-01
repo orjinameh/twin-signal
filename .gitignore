@@ -1,0 +1,25 @@
+# Next.js
+.next/
+out-types/
+next-env.d.ts
+
+# Foundry
+cache/
+out/
+broadcast/
+artifacts/
+forge-cache/
+
+# Env
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# deps
+node_modules/
+
+# misc
+.DS_Store
+*.log
+!.env.example
