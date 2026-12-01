@@ -159,18 +159,101 @@ function baseResponse(): LoopResponse {
 }
 
 function client(rpcUrl: string): PublicClient {
-  return createPublicClient({ transport: http(rpcUrl, { timeout: 8000, retryCount: 1 }) });
+  return createPublicClient({ transport: http(rpcUrl, { timeout: 15_000, retryCount: 2 }) });
 }
 
-async function safeLogs(c: PublicClient, params: Parameters<PublicClient["getLogs"]>[0]): Promise<unknown[]> {
+/**
+ * Fetch the most recent matching logs.
+ *
+ * Public testnet RPCs cap the block span of `eth_getLogs` (Base Sepolia 200 blocks,
+ * Unichain 1000) and rate-limit bursts, so we tile a lookback window into chunks and
+ * request them concurrently in small waves, newest first. When `anchors` are given
+ * (deployment/run blocks from env), those blocks are probed directly so a recorded
+ * run stays discoverable long after it scrolls out of the moving window.
+ * Returns [] when nothing is found, which the caller reports honestly as `no_events`.
+ */
+async function recentLogs(
+  c: PublicClient,
+  filter: Omit<Parameters<PublicClient["getLogs"]>[0], "fromBlock" | "toBlock">,
+  chunkSize = 800n,
+  maxChunks = 8,
+  anchors: number[] = [],
+): Promise<unknown[]> {
+  let head: bigint;
   try {
-    return (await c.getLogs(params)) as unknown[];
+    head = await c.getBlockNumber();
   } catch {
     return [];
   }
+
+  // Anchored probes first: they are stable and cheap, and make the demo deterministic.
+  for (const anchor of anchors) {
+    const centre = BigInt(anchor);
+    const from = centre > 100n ? centre - 100n : 0n;
+    const to = centre + 100n >= head ? head : centre + 100n;
+    try {
+      const logs = (await c.getLogs({ ...filter, fromBlock: from, toBlock: to })) as unknown[];
+      if (logs.length > 0) return logs;
+    } catch {
+      /* fall through to the moving window */
+    }
+  }
+
+  let size = chunkSize;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ranges: Array<{ from: bigint; to: bigint }> = [];
+    for (let i = 0; i < maxChunks; i++) {
+      const to = head - BigInt(i) * size;
+      if (to < size) break;
+      ranges.push({ from: to - size + 1n, to });
+    }
+    if (ranges.length === 0) return [];
+
+    // Small waves keep us under per-second request limits.
+    const hits: Array<{ block: bigint; logs: unknown[] }> = [];
+    let rejected = 0;
+    for (let i = 0; i < ranges.length; i += 3) {
+      const wave = ranges.slice(i, i + 3);
+      const results = await Promise.allSettled(
+        wave.map((r) => c.getLogs({ ...filter, fromBlock: r.from, toBlock: r.to })),
+      );
+      results.forEach((r, j) => {
+        if (r.status === "fulfilled") {
+          if (r.value.length > 0) hits.push({ block: wave[j].to, logs: r.value as unknown[] });
+        } else {
+          rejected += 1;
+        }
+      });
+    }
+    if (hits.length > 0) {
+      hits.sort((a, b) => (a.block > b.block ? -1 : 1));
+      return hits[0].logs;
+    }
+    // Nothing found and the provider rejected ranges: shrink the chunk and retry once.
+    if (rejected === 0) return [];
+    size = size >= 200n ? 200n : 50n;
+  }
+  return [];
 }
 
 const DEFAULT_WINDOW_SECONDS = Number(process.env.NEXT_PUBLIC_FRESHNESS_WINDOW ?? 3);
+
+/** Optional recorded-run block anchors (see docs/ONCHAIN.md); keeps a demo discoverable. */
+function anchorBlocks(...names: string[]): number[] {
+  const out: number[] = [];
+  for (const n of names) {
+    const raw = process.env[n];
+    const v = raw ? Number(raw) : NaN;
+    if (Number.isFinite(v) && v > 0) out.push(v);
+  }
+  return out;
+}
+
+const ANCHORS = {
+  base: anchorBlocks("ORIGIN_A_BLOCK", "CALLBACK_BLOCK"),
+  unichain: anchorBlocks("ORIGIN_B_BLOCK"),
+  lasna: anchorBlocks("REACTIVE_BLOCK"),
+};
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -275,13 +358,13 @@ export async function GET(req: Request) {
 
   // ---- origin events ----
   if (priceBeacon && baseOk) {
-    const logs = (await safeLogs(baseClient, {
-      address: priceBeacon,
-      event: PRICE_UPDATED,
-      args: { asset: DEMO_ASSET, positionId },
-      fromBlock: "earliest",
-      toBlock: "latest",
-    })) as Array<{ args: Record<string, unknown>; transactionHash: `0x${string}`; blockNumber: bigint }>;
+    const logs = (await recentLogs(
+      baseClient,
+      { address: priceBeacon, event: PRICE_UPDATED, args: { asset: DEMO_ASSET, positionId } },
+      200n,
+      10,
+      ANCHORS.base,
+    )) as Array<{ args: Record<string, unknown>; transactionHash: `0x${string}`; blockNumber: bigint }>;
     const dangerLogs = logs.filter((l) => l.args.danger === true);
     const last = dangerLogs[dangerLogs.length - 1];
     resp.originA = {
@@ -307,13 +390,13 @@ export async function GET(req: Request) {
   }
 
   if (poolBeacon && uniOk) {
-    const logs = (await safeLogs(uniClient, {
-      address: poolBeacon,
-      event: POOL_DANGER,
-      args: { asset: DEMO_ASSET, positionId },
-      fromBlock: "earliest",
-      toBlock: "latest",
-    })) as Array<{ args: Record<string, unknown>; transactionHash: `0x${string}`; blockNumber: bigint }>;
+    const logs = (await recentLogs(
+      uniClient,
+      { address: poolBeacon, event: POOL_DANGER, args: { asset: DEMO_ASSET, positionId } },
+      1000n,
+      4,
+      ANCHORS.unichain,
+    )) as Array<{ args: Record<string, unknown>; transactionHash: `0x${string}`; blockNumber: bigint }>;
     const dangerLogs = logs.filter((l) => l.args.danger === true);
     const last = dangerLogs[dangerLogs.length - 1];
     resp.originB = {
@@ -338,13 +421,13 @@ export async function GET(req: Request) {
   // ---- rescue events (callback on Base) ----
   let lastRescue: { args: Record<string, unknown>; transactionHash: `0x${string}` } | null = null;
   if (rescueGate && baseOk) {
-    const logs = (await safeLogs(baseClient, {
-      address: rescueGate,
-      event: RESCUE_EXECUTED,
-      args: { positionId },
-      fromBlock: "earliest",
-      toBlock: "latest",
-    })) as Array<{ args: Record<string, unknown>; transactionHash: `0x${string}` }>;
+    const logs = (await recentLogs(
+      baseClient,
+      { address: rescueGate, event: RESCUE_EXECUTED, args: { positionId } },
+      200n,
+      10,
+      ANCHORS.base,
+    )) as Array<{ args: Record<string, unknown>; transactionHash: `0x${string}` }>;
     lastRescue = logs[logs.length - 1] ?? null;
   }
   if (lastRescue) {
@@ -366,9 +449,9 @@ export async function GET(req: Request) {
   // ---- Lasna reactive events (callback requested + origin recorded) ----
   if (reactive && lasnaOk) {
     const [originLogs, cbLogs, ignoredLogs] = await Promise.all([
-      safeLogs(lasnaClient, { address: reactive, event: ORIGIN_RECORDED, fromBlock: "earliest", toBlock: "latest" }),
-      safeLogs(lasnaClient, { address: reactive, event: CALLBACK_REQUESTED, fromBlock: "earliest", toBlock: "latest" }),
-      safeLogs(lasnaClient, { address: reactive, event: SINGLE_ORIGIN_IGNORED, fromBlock: "earliest", toBlock: "latest" }),
+      recentLogs(lasnaClient, { address: reactive, event: ORIGIN_RECORDED }, 1000n, 4, ANCHORS.lasna),
+      recentLogs(lasnaClient, { address: reactive, event: CALLBACK_REQUESTED }, 1000n, 4, ANCHORS.lasna),
+      recentLogs(lasnaClient, { address: reactive, event: SINGLE_ORIGIN_IGNORED }, 1000n, 4, ANCHORS.lasna),
     ]);
     const lastCb = (cbLogs as Array<{ transactionHash: `0x${string}` }>)[cbLogs.length - 1];
     if (lastCb) resp.reactiveTx = lastCb.transactionHash;

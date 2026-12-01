@@ -178,5 +178,5 @@ export const PSystemAbi = [
   { type: "function", name: "debt", stateMutability: "view", inputs: [{ name: "contract_", type: "address" }], outputs: [{ type: "uint256" }] },
 ] as const;
 
-/** Default asset key for the demo position. */
-export const DEMO_ASSET = "0x4554480000000000000000000000000000000000000000000000000000000000" as const; // bytes32("ETH")
+/** Default asset key for the demo position, matching what the beacons emit. */
+export const DEMO_ASSET = "0xaaaebeba3810b1e6b70781f14b2d72c1cb89c0b2b320c43bb67ff79f562f5ff4" as const; // keccak("ETH")
