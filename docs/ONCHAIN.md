@@ -134,16 +134,22 @@ Both subscriptions were confirmed `Active: true` in `rnk_getFilters` before any 
 
 | Leg | Tx | Chain |
 |---|---|---|
-| origin A (`PriceUpdated`, danger) | [`0x27265693…ae7f`](https://sepolia.basescan.org/tx/0x27265693bac55775b03d52a6801bbb0c34ebff7ef81b042681181708f5fdae7f) | Base Sepolia |
-| origin B (`PoolDanger`, danger) | [`0x0376ba1a…bfa3`](https://sepolia.uniscan.xyz/tx/0x0376ba1abdc1810a87e48997ea9f3d9c770480d9287523011cc1a6372ffebfa3) | Unichain Sepolia |
-| reaction | [`0x9af27a4d…4b63`](https://lasna.reactscan.net/tx/0x9af27a4d87774f56159b93e1aeae9fee9e7121e3b198b6cd5cd672b505234b63) | Lasna |
-| callback | **none** | Base Sepolia |
+| origin A (`PriceUpdated`, danger) | [`0x9fa21087…2c77`](https://sepolia.basescan.org/tx/0x9fa210875b1df15d497ad6c3334da0d63b56736b9a2e66e196862d5632ea2c77) | Base Sepolia |
+| origin B (`PoolDanger`, danger) | [`0x6c5093bf…29b0`](https://sepolia.uniscan.xyz/tx/0x6c5093bf6fc3c78ae98c99fa4ffc6cfba62d6ac847c69d71043e50dd866329b0) | Unichain Sepolia |
+| reaction | [`0x786470c2…0a22`](https://lasna.reactscan.net/tx/0x786470c20eeaef67a6a6d9e7bbce6c9ec33d60ef54155cc6e268d1ae7d710a22) | Lasna |
+| callback | [`0x7772666b…2415`](https://sepolia.basescan.org/tx/0x7772666b9bbdada173fd4b1d9e274b54ac53f78eab28d4bb2a1497d56cfa2415) | Base Sepolia |
 
-The reaction emitted `OriginRecorded → AgreementReached → CallbackRequested` and dispatched
-`requestCallbackV_1_0` to chain 84532 with `rescue(positionId=1, amount=0.0045e18, tsA, tsB)`, the two
-origin timestamps 2 s apart. **No transaction reached the destination**: `RescueGate` has no logs across
-2,000 Base blocks, and Base Sepolia's callback proxy has no logs across its last 4,000, while Lasna
-recorded many callback requests for the same chain from other contracts in that window. The gate's
-`SYSTEM.debt` is `0`, so this is not the debt condition described elsewhere.
+An earlier attempt on this stack (`0x27265693…` on Base, `0x0376ba1a…` on Unichain, reaction
+`0x9af27a4d…`) dispatched its callback request the same way but delivery was **not observed** at the
+time. That observation turned out to be a log-scanning artifact, not a missing callback; the
+successful loop above is the one that is verified end to end.
 
-This is why the latency evidence records zero completed loops.
+> **Retracted claim, kept for the record.** An earlier revision of this document argued that no
+> transaction reached the destination, citing "no logs across 2,000 Base blocks" and "no logs across
+> the last 4,000" on the callback proxy, and concluded there was a callback-proxy outage. That
+> conclusion was **wrong**. The public Base Sepolia RPC silently returns an empty array (with
+> `error: null`) for wide `eth_getLogs` ranges, indistinguishable from a genuinely empty result.
+> Scanning narrow windows around the target block finds the callback and its `RescueExecuted` log
+> (`0x7772666b…`, block 66052632, 4 logs). Reading block bodies for transactions to the proxy shows
+> deliveries throughout the window, including other contracts. There was no outage. **Always scan
+> narrow block windows.**
