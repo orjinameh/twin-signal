@@ -147,9 +147,15 @@ successful loop above is the one that is verified end to end.
 > **Retracted claim, kept for the record.** An earlier revision of this document argued that no
 > transaction reached the destination, citing "no logs across 2,000 Base blocks" and "no logs across
 > the last 4,000" on the callback proxy, and concluded there was a callback-proxy outage. That
-> conclusion was **wrong**. The public Base Sepolia RPC silently returns an empty array (with
-> `error: null`) for wide `eth_getLogs` ranges, indistinguishable from a genuinely empty result.
-> Scanning narrow windows around the target block finds the callback and its `RescueExecuted` log
-> (`0x7772666b…`, block 66052632, 4 logs). Reading block bodies for transactions to the proxy shows
-> deliveries throughout the window, including other contracts. There was no outage. **Always scan
-> narrow block windows.**
+> conclusion was **wrong**.
+>
+> The cause was a scan window, not the platform. Base Sepolia was minting roughly 10,000 blocks per
+> hour, so "the last 4,000 blocks" began ~1,948 blocks and ~389 seconds *after* the callback at block
+> 66052632. Zero logs was the correct answer for that window — it simply did not contain the event.
+> Testing `eth_getLogs` at sizes from 5 to 4,000 blocks centred on the callback returns the expected
+> log at every size on a public node, and the endpoint's own limits fail loudly rather than returning
+> a silent empty result. There was no outage.
+>
+> The lesson: anchor a scan to the receipt's block and timestamp and verify the window actually
+> contains the event, and run a positive control so that a zero is meaningful. Do not reason in block
+> counts on a fast chain.
