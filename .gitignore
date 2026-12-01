@@ -13,6 +13,7 @@ forge-cache/
 # Env
 .env
 .env.local
+.tok
 .env.*.local
 !.env.example
 
@@ -24,3 +25,9 @@ node_modules/
 *.log
 !.env.example
 tsconfig.tsbuildinfo
+
+# local latency-loop run output
+.latency/
+
+# agent/editor instruction files (Next.js rewrites this file)
+AGENTS.md
