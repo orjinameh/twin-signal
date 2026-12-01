@@ -3,10 +3,23 @@
 import { useEffect, useRef } from "react";
 import { createScope, createTimeline, stagger, svg, type Scope } from "animejs";
 
+function setInitial(nodes: NodeListOf<HTMLElement>, transform: string) {
+  nodes.forEach((n) => {
+    n.style.opacity = "0";
+    n.style.transform = transform;
+  });
+}
+function setFinal(nodes: NodeListOf<HTMLElement>) {
+  nodes.forEach((n) => {
+    n.style.opacity = "1";
+    n.style.transform = "none";
+  });
+}
+
 /**
  * Signature moment #1: the 1/2 -> 2/2 agreement lock.
  * Fires once when `active` transitions to true. Anime.js v4, scope + revert cleanup,
- * prefers-reduced-motion instant final state. Transform/opacity only.
+ * prefers-reduced-motion instant final state. Transform/opacity only; SVG draw is the proof line.
  */
 export function AgreementMoment({ active, children }: { active: boolean; children: React.ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
@@ -17,15 +30,14 @@ export function AgreementMoment({ active, children }: { active: boolean; childre
     const reduced =
       typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    // only animate on rising edge into agreement
     if (active && !prev.current && root.current) {
       const el = root.current;
+      const targets = el.querySelectorAll<HTMLElement>("[data-agree]");
+      scope.current?.revert();
       if (reduced) {
-        el.querySelectorAll<HTMLElement>("[data-agree]").forEach((n) => {
-          n.style.opacity = "1";
-          n.style.transform = "none";
-        });
+        setFinal(targets);
       } else {
+        setInitial(targets, "translateY(8px) scale(0.96)");
         scope.current = createScope({ root }).add(() => {
           const link = el.querySelector("[data-link]");
           const drawable = link ? svg.createDrawable(link as SVGElement) : null;
@@ -47,7 +59,7 @@ export function AgreementMoment({ active, children }: { active: boolean; childre
   );
 }
 
-/** Signature moment #2: proof reveal + HF count-up. */
+/** Signature moment #2: proof reveal. Initial hidden state is set before the timeline runs. */
 export function RevealStagger({ trigger, className, children }: { trigger: string; className?: string; children: React.ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const scope = useRef<Scope | null>(null);
@@ -56,14 +68,13 @@ export function RevealStagger({ trigger, className, children }: { trigger: strin
     const reduced =
       typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!root.current) return;
+    const targets = root.current.querySelectorAll<HTMLElement>("[data-reveal]");
+    scope.current?.revert();
     if (reduced) {
-      root.current.querySelectorAll<HTMLElement>("[data-reveal]").forEach((n) => {
-        n.style.opacity = "1";
-        n.style.transform = "none";
-      });
+      setFinal(targets);
       return;
     }
-    scope.current?.revert();
+    setInitial(targets, "translateY(10px)");
     scope.current = createScope({ root }).add(() => {
       createTimeline({ defaults: { ease: "outExpo", duration: 360 } }).add("[data-reveal]", {
         opacity: [0, 1],

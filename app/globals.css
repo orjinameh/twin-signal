@@ -5,25 +5,41 @@
    Single source of truth; mapped into Tailwind v4 via @theme.
    ============================================================ */
 :root {
-  /* color */
-  --bg: #0b0e0f;
-  --bg-elev: #11161a;
-  --bg-elev-2: #161d22;
-  --border: #243039;
-  --border-strong: #3a4a55;
-  --text: #e7eef2;
-  --text-muted: #93a4ae;
-  --text-dim: #64747e;
-  --accent: #2dd4bf; /* teal: confirmed / 2-origin / verified */
+  /* neutral ramp (50→900), graphite/teal family */
+  --neutral-50: #f4f8f9;
+  --neutral-100: #e7eef2;
+  --neutral-200: #c9d6dc;
+  --neutral-300: #a7b8c0;
+  --neutral-400: #93a4ae;
+  --neutral-500: #64747e;
+  --neutral-600: #3a4a55;
+  --neutral-700: #243039;
+  --neutral-800: #161d22;
+  --neutral-900: #11161a;
+  --neutral-950: #0b0e0f;
+
+  /* semantic color */
+  --bg: var(--neutral-950);
+  --bg-elev: var(--neutral-900);
+  --bg-elev-2: var(--neutral-800);
+  --border: var(--neutral-700);
+  --border-strong: var(--neutral-600);
+  --text: var(--neutral-100);
+  --text-muted: var(--neutral-400);
+  --text-dim: var(--neutral-500);
+  --accent: #2dd4bf; /* confirmed / 2-origin / verified */
   --accent-strong: #14b8a6;
   --accent-wash: rgba(45, 212, 191, 0.12);
-  --danger: #f0555a; /* signal-red: danger / refusal / error */
+  --on-accent: #06231f;
+  --danger: #f0555a; /* danger / refusal / error */
   --danger-wash: rgba(240, 85, 90, 0.12);
-  --warn: #e8b84b; /* amber: single-origin 1/2 pending / freshness */
+  --warn: #e8b84b; /* single-origin pending / freshness */
   --warn-wash: rgba(232, 184, 75, 0.12);
-  --idle: #64747e;
+  --info: #7dd3fc;
+  --info-wash: rgba(125, 211, 252, 0.12);
+  --idle: var(--neutral-500);
 
-  /* type */
+  /* type: two families max */
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Fira Code", Menlo, Consolas, monospace;
   --fs-display: 2.25rem;
@@ -31,8 +47,10 @@
   --fs-h2: 1.125rem;
   --fs-body: 0.9375rem;
   --fs-small: 0.8125rem;
+  --lh-tight: 1.2;
+  --lh-body: 1.55;
 
-  /* spacing (4px base) */
+  /* spacing (4px base) + accessible target size */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -41,6 +59,7 @@
   --sp-6: 32px;
   --sp-8: 48px;
   --sp-10: 64px;
+  --tap: 44px;
 
   /* radius */
   --r-sm: 4px;
@@ -64,6 +83,17 @@
 }
 
 @theme inline {
+  --color-neutral-50: var(--neutral-50);
+  --color-neutral-100: var(--neutral-100);
+  --color-neutral-200: var(--neutral-200);
+  --color-neutral-300: var(--neutral-300);
+  --color-neutral-400: var(--neutral-400);
+  --color-neutral-500: var(--neutral-500);
+  --color-neutral-600: var(--neutral-600);
+  --color-neutral-700: var(--neutral-700);
+  --color-neutral-800: var(--neutral-800);
+  --color-neutral-900: var(--neutral-900);
+  --color-neutral-950: var(--neutral-950);
   --color-bg: var(--bg);
   --color-bg-elev: var(--bg-elev);
   --color-bg-elev-2: var(--bg-elev-2);
@@ -75,10 +105,13 @@
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-accent-wash: var(--accent-wash);
+  --color-on-accent: var(--on-accent);
   --color-danger: var(--danger);
   --color-danger-wash: var(--danger-wash);
   --color-warn: var(--warn);
   --color-warn-wash: var(--warn-wash);
+  --color-info: var(--info);
+  --color-info-wash: var(--info-wash);
   --color-idle: var(--idle);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
@@ -95,7 +128,7 @@ body {
   background: var(--bg);
   color: var(--text);
   font-size: var(--fs-body);
-  line-height: 1.55;
+  line-height: var(--lh-body);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -138,26 +171,31 @@ a {
   left: -9999px;
   top: 0;
   background: var(--accent);
-  color: #06231f;
-  padding: 8px 12px;
+  color: var(--on-accent);
+  padding: var(--sp-2) var(--sp-3);
   z-index: 50;
 }
 .skip-link:focus {
-  left: 8px;
-  top: 8px;
+  left: var(--sp-2);
+  top: var(--sp-2);
 }
 
-/* skeleton shimmer (loading) */
-@keyframes shimmer {
-  0% { background-position: -200px 0; }
-  100% { background-position: calc(200px + 100%) 0; }
+/* loading: opacity pulse only (no background-position animation) */
+@keyframes pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
 }
 .skeleton {
-  background: linear-gradient(90deg, var(--bg-elev) 0%, var(--bg-elev-2) 50%, var(--bg-elev) 100%);
-  background-size: 200px 100%;
-  animation: shimmer 1.2s ease-in-out infinite;
+  background: var(--bg-elev-2);
+  animation: pulse 1.2s var(--ease-out) infinite;
   border-radius: var(--r-sm);
 }
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; }
+}
+
+/* anime.js targets: transform/opacity only; JS sets the initial hidden state. */
+[data-agree],
+[data-reveal] {
+  will-change: transform, opacity;
 }

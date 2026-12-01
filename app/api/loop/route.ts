@@ -50,7 +50,7 @@ export interface OriginView {
   danger: boolean;
   price: string | null; // wei-scale 1e18
   extra: Record<string, string | number | boolean | null>;
-  sourceStatus: "ok" | "rpc_unavailable" | "not_configured" | "no_events";
+  sourceStatus: "ok" | "rpc_unavailable" | "not_configured" | "no_events" | "recorded";
   recorded?: boolean;
 }
 
@@ -89,8 +89,11 @@ export interface LoopResponse {
   executedAt: number | null;
   // liveness
   reactiveContract: string | null;
+  rescueGate: string | null;
+  positionVault: string | null;
   callbackProxy: string | null;
   reactiveDebt: string | null;
+  singleOriginIgnoredCount: number | null;
   sourceStatus: Record<string, string>;
   chains: { lasna: number; base: number; unichain: number };
 }
@@ -145,8 +148,11 @@ function baseResponse(): LoopResponse {
     tsB: null,
     executedAt: null,
     reactiveContract: null,
+    rescueGate: null,
+    positionVault: null,
     callbackProxy: BASE_SEPOLIA_CALLBACK_PROXY,
     reactiveDebt: null,
+    singleOriginIgnoredCount: null,
     sourceStatus: {},
     chains: { lasna: LASNA_CHAIN_ID, base: BASE_SEPOLIA_CHAIN_ID, unichain: UNICHAIN_SEPOLIA_CHAIN_ID },
   };
@@ -180,6 +186,8 @@ export async function GET(req: Request) {
   const resp = baseResponse();
   resp.callbackProxy = addresses.callbackProxy();
   resp.reactiveContract = reactive;
+  resp.rescueGate = rescueGate;
+  resp.positionVault = vault;
 
   const anyConfigured = Boolean(priceBeacon || poolBeacon || rescueGate || vault || reactive);
   if (!anyConfigured) {
@@ -367,6 +375,7 @@ export async function GET(req: Request) {
     resp.sourceStatus.lasnaOriginRecorded = String(originLogs.length);
     resp.sourceStatus.lasnaCallbackRequested = String(cbLogs.length);
     resp.sourceStatus.lasnaSingleOriginIgnored = String(ignoredLogs.length);
+    resp.singleOriginIgnoredCount = ignoredLogs.length;
     // reactive debt
     try {
       const debt = await lasnaClient.readContract({

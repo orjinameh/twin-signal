@@ -25,7 +25,7 @@ export function ProvenancePanel({ originA, originB, freshnessWindow, reactiveTx,
   return (
     <section aria-label="Dual provenance" className="rounded-lg border border-border bg-bg-elev p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h3 className="text-sm font-semibold">Dual-Provenance Panel</h3>
+        <h2 className="text-sm font-semibold">Dual-Provenance Panel</h2>
         {recorded && <span className="rounded-md border border-warn px-2 py-0.5 text-[11px] text-warn">recorded · not live</span>}
       </div>
 
@@ -40,6 +40,12 @@ export function ProvenancePanel({ originA, originB, freshnessWindow, reactiveTx,
         <Guard label={`|Δts| ≤ ${w}s`} ok={dt == null ? null : dt <= w} detail={dt == null ? "—" : `${dt}s`} />
         <Guard label="both danger" ok={both} />
       </div>
+
+      <p className="mt-3 text-[11px] text-text-dim">
+        Dependencies: Origin A is a controlled oracle-style emitter on Base Sepolia (Base sequencer + deployer key in this
+        demo). Origin B is a controlled AMM-spot emitter on Unichain Sepolia (Unichain sequencer + deployer key in this demo).
+        Shared infrastructure/economic risk is disclosed; this proves provenance, not uncorrelated production data.
+      </p>
 
       {reactiveTx && (
         <a className="mt-3 inline-block text-xs hover:underline" href={reactscanTx(reactiveTx)} target="_blank" rel="noopener noreferrer">

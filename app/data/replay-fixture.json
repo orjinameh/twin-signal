@@ -53,6 +53,6 @@
   "reactiveContract": null,
   "latencyMs": null,
   "recordedLatencyNote": "End-to-end latency is measured on-chain (callback block.timestamp - last origin ts) only for live testnet runs; not fabricated here.",
-  "singleOriginRefusalProven": true,
+  "singleOriginRefusalEvidence": "Recorded local Foundry replay: origin A alone produced no callback; origin B agreement produced rescue. Not independently verified on public testnet.",
   "note": "Recorded replay (not live). Shows 1/2 NO ACTION then 2/2 RESCUED, debt reduced 5e18, HF 1.125 -> 1.20. No fabricated tx hashes."
 }

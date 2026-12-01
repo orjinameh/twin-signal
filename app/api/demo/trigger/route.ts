@@ -48,8 +48,8 @@ export async function POST(req: Request) {
   if (req.headers.get("x-demo-token") !== expected) {
     return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   }
-  const key = process.env.DEMO_PRIVATE_KEY as Hex | undefined;
-  if (!key) return NextResponse.json({ ok: false, error: "DEMO_PRIVATE_KEY not configured (server-only)" }, { status: 500 });
+  const key = (process.env.DEMO_PRIVATE_KEY ?? process.env.DEPLOYER_KEY) as Hex | undefined;
+  if (!key) return NextResponse.json({ ok: false, error: "DEMO_PRIVATE_KEY not configured (server-only; DEPLOYER_KEY fallback also empty)" }, { status: 500 });
 
   const priceBeacon = addresses.priceBeacon();
   const poolBeacon = addresses.poolBeacon();

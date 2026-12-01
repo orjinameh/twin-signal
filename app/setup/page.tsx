@@ -1,50 +1,68 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { LoopResponse } from "@/app/api/loop/route";
 import { chains, BASE_SEPOLIA_CALLBACK_PROXY, UNICHAIN_SEPOLIA_CALLBACK_PROXY, SYSTEM_CONTRACT_ADDRESS, BASE_SEPOLIA_CHAIN_ID, UNICHAIN_SEPOLIA_CHAIN_ID, LASNA_CHAIN_ID } from "@/lib/chains";
 import { shortAddr } from "@/components/helpers";
+
 export default function SetupPage() {
   const [data, setData] = useState<LoopResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState<string | null>(null);
 
-  const revalidate = async () => {
+  const revalidate = useCallback(async () => {
     setLoading(true);
+    setErr(null);
     try {
       const res = await fetch("/api/loop?positionId=1", { cache: "no-store" });
+      if (!res.ok) throw new Error(`status ${res.status}`);
       setData(await res.json());
-    } catch { /* keep */ } finally { setLoading(false); }
-  };
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "unknown");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     revalidate();
-  }, []);
+  }, [revalidate]);
 
   const reactive = data?.reactiveContract ?? null;
   const priceBeacon = data?.originA.emitter ?? null;
   const poolBeacon = data?.originB.emitter ?? null;
+  const rescueGate = data?.rescueGate ?? null;
+  const positionVault = data?.positionVault ?? null;
 
   return (
     <main id="main" className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
-      <nav className="mb-4 text-sm"><Link href="/" className="text-text-muted hover:text-accent">← Dashboard</Link></nav>
+      <nav className="mb-4 text-sm"><Link href="/" className="inline-flex min-h-[var(--tap)] items-center text-text-muted hover:text-accent">← Dashboard</Link></nav>
       <h1 className="text-[var(--fs-h1)] font-semibold">Setup &amp; proof</h1>
       <p className="mt-1 max-w-2xl text-sm text-text-muted">
         Deployed addresses, policy, native subscriptions, funding/debt, and honest labels. All reads are public; no keys.
       </p>
 
-      <button type="button" onClick={revalidate} className="mt-4 min-h-[40px] rounded-md border border-border-strong px-3 py-2 text-sm hover:border-accent hover:text-accent">
-        {loading ? "Refreshing…" : "Revalidate"}
-      </button>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <button type="button" onClick={revalidate} className="inline-flex min-h-[var(--tap)] items-center rounded-md border border-border-strong px-4 text-sm hover:border-accent hover:text-accent">
+          {loading ? "Refreshing…" : "Revalidate"}
+        </button>
+        {err && (
+          <p className="rounded-md border border-danger bg-danger-wash px-3 py-2 text-xs text-danger" role="alert">
+            Revalidate failed ({err}). No state was fabricated; try again.
+          </p>
+        )}
+      </div>
 
       <section className="mt-6">
         <h2 className="mb-2 text-sm font-semibold">Honest scope</h2>
         <ul className="list-disc space-y-1 pl-5 text-xs text-text-muted">
           <li><strong>Minimal local lending adapter</strong>, not a production lending market.</li>
-          <li><strong>Controlled testnet emitters</strong> (PriceBeacon / PoolBeacon), not trustless production oracles; real on-chain logs.</li>
+          <li><strong>Controlled testnet emitters</strong> (PriceBeacon / PoolBeacon), not trustless production oracles; real on-chain logs when configured.</li>
           <li><strong>Testnet only</strong>; no mainnet; no real funds; no keys handed over; no unlimited approval.</li>
           <li>Two origins share economic risk in this demo; independence = different chain + emitter + failure mode (provenance), not uncorrelated data.</li>
+          <li>Precise claim: one chain alone cannot trigger a repay; any repay is capped on-chain and spends only a pre-funded allowance.</li>
         </ul>
       </section>
 
@@ -54,13 +72,13 @@ export default function SetupPage() {
           ["Reactive DualOriginGate", "Lasna", LASNA_CHAIN_ID, reactive, chains.lasna.explorerAddressBase],
           ["PriceBeacon (origin A)", "Base Sepolia", BASE_SEPOLIA_CHAIN_ID, priceBeacon, chains.base.explorerAddressBase],
           ["PoolBeacon (origin B)", "Unichain Sepolia", UNICHAIN_SEPOLIA_CHAIN_ID, poolBeacon, chains.unichain.explorerAddressBase],
-          ["RescueGate (destination)", "Base Sepolia", BASE_SEPOLIA_CHAIN_ID, data?.callbackProxy ? null : null, chains.base.explorerAddressBase],
-          ["PositionVault", "Base Sepolia", BASE_SEPOLIA_CHAIN_ID, null, chains.base.explorerAddressBase],
+          ["RescueGate (destination)", "Base Sepolia", BASE_SEPOLIA_CHAIN_ID, rescueGate, chains.base.explorerAddressBase],
+          ["PositionVault", "Base Sepolia", BASE_SEPOLIA_CHAIN_ID, positionVault, chains.base.explorerAddressBase],
           ["Callback proxy", "Base Sepolia", BASE_SEPOLIA_CHAIN_ID, BASE_SEPOLIA_CALLBACK_PROXY, chains.base.explorerAddressBase],
           ["Unichain callback proxy (documented; origin-only)", "Unichain Sepolia", UNICHAIN_SEPOLIA_CHAIN_ID, UNICHAIN_SEPOLIA_CALLBACK_PROXY, chains.unichain.explorerAddressBase],
           ["Reactive system contract", "Lasna", LASNA_CHAIN_ID, SYSTEM_CONTRACT_ADDRESS, chains.lasna.explorerAddressBase],
         ]} />
-        <p className="mt-2 text-[11px] text-text-dim">Unconfigured addresses show “not configured”. RescueGate/PositionVault are read from env server-side; this view shows public values only.</p>
+        <p className="mt-2 text-[11px] text-text-dim">Unconfigured addresses show “not configured”. Values are public env/chain reads only.</p>
       </section>
 
       <section className="mt-6">
@@ -76,6 +94,15 @@ export default function SetupPage() {
           ["reactive callback proxy check", "—", null, shortAddr(data?.callbackProxy ?? BASE_SEPOLIA_CALLBACK_PROXY), null],
           ["RVM sender check", "—", null, reactive ? shortAddr(reactive) : "not configured", null],
         ]} />
+      </section>
+
+      <section className="mt-6">
+        <h2 className="mb-2 text-sm font-semibold">Freshness window</h2>
+        <p className="max-w-3xl text-xs text-text-muted">
+          Default 3s = one Base Sepolia block (~2s) plus a small relay margin; it is tunable. Missing the window fails
+          closed: Lasna does not request a callback, and RescueGate re-checks both origin timestamps against Base time and
+          rejects stale delivery. A new fresh pair can retry after cooldown.
+        </p>
       </section>
 
       <section className="mt-6">

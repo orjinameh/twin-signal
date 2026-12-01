@@ -16,12 +16,23 @@ function Row({ k, v, mono }: { k: string; v: React.ReactNode; mono?: boolean }) 
 export function ReceiptCard({ data }: { data: LoopResponse | null }) {
   if (!data) return null;
 
+  const ignoredCount =
+    data.singleOriginIgnoredCount ?? Number(data.sourceStatus?.lasnaSingleOriginIgnored ?? 0);
+  const refusalEvidence = data.recorded
+    ? "recorded replay only · not independently verified"
+    : ignoredCount > 0
+      ? `observed on Lasna · ${ignoredCount} SingleOriginIgnored`
+      : data.gateState === "1/2_NO_ACTION"
+        ? "current gate is 1/2 — no callback observed"
+        : "not observed in current data";
+
   const receipt = {
     product: "twin-signal",
     gateState: data.gateState,
     recorded: data.recorded,
     cached: data.cached,
-    singleOriginRefusalProven: true,
+    singleOriginRefusalEvidence: refusalEvidence,
+    singleOriginIgnoredCount: data.singleOriginIgnoredCount ?? null,
     originA: data.originA,
     originB: data.originB,
     originATx: data.originATx,
@@ -30,6 +41,8 @@ export function ReceiptCard({ data }: { data: LoopResponse | null }) {
     reactiveTx: data.reactiveTx,
     callbackProxy: data.callbackProxy,
     reactiveContract: data.reactiveContract,
+    rescueGate: data.rescueGate,
+    positionVault: data.positionVault,
     repayAmount: data.repayAmount,
     repayCap: data.repayCap,
     dailyCap: data.dailyCap,
@@ -58,8 +71,8 @@ export function ReceiptCard({ data }: { data: LoopResponse | null }) {
 
   return (
     <RevealStagger trigger={data.callbackTx ?? data.gateState} className="rounded-lg border border-border bg-bg-elev p-4">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold">Rescue Receipt</h3>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold">Rescue Receipt</h2>
         <div className="flex items-center gap-2">
           {data.recorded && (
             <span className="rounded-md border border-warn px-2 py-0.5 text-[11px] text-warn">recorded replay · not live</span>
@@ -68,7 +81,7 @@ export function ReceiptCard({ data }: { data: LoopResponse | null }) {
           <button
             type="button"
             onClick={download}
-            className="min-h-[36px] rounded-md border border-border-strong px-3 py-1 text-xs font-medium hover:border-accent hover:text-accent focus-visible:outline-none"
+            className="inline-flex min-h-[var(--tap)] items-center rounded-md border border-border-strong px-3 text-xs font-medium hover:border-accent hover:text-accent focus-visible:outline-none"
           >
             Export JSON
           </button>
@@ -88,7 +101,7 @@ export function ReceiptCard({ data }: { data: LoopResponse | null }) {
       <Row k="origin ts A / B" v={`${data.tsA ?? "—"} / ${data.tsB ?? "—"}`} mono />
       <Row k="latency (measured)" v={data.latencyMs != null ? `${data.latencyMs} ms` : "— (live only)"} mono />
       <Row k="callback proxy" v={<span title={data.callbackProxy ?? ""}>{shortAddr(data.callbackProxy)}</span>} mono />
-      <Row k="single-origin refusal" v="proven · 1/2 no action" />
+      <Row k="single-origin refusal" v={refusalEvidence} />
     </RevealStagger>
   );
 }

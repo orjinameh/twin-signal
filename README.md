@@ -1,43 +1,47 @@
 # twin-signal
 
-**Two independent chains must agree before an authenticated callback can rescue a lending position from a price wick. One chain lying cannot spend your money.**
+**Problem:** borrowers get liquidated by short price wicks, while native contracts cannot self-trigger and keeper automation adds trust/infra that can be switched off.
+**Mechanism:** two independent origin chains must agree inside a freshness window before an authenticated Reactive callback may make a capped partial repay.
+**Precise claim:** one chain alone cannot trigger a repay; any repay is capped on-chain by per-rescue and daily caps and spends only a borrower-pre-funded rescue allowance.
 
-> First-draft README (the final pitch is written at a later stage).
+> Evidence in this repo: Foundry tests plus a labeled recorded replay. Public testnet tx hashes are shown only when env-configured deployments exist; otherwise the UI says recorded/not live and does not fabricate hashes.
 
-## The problem (cited)
+## What is new
 
-Borrowers are liquidated by short oracle wicks that reverse minutes later. In one on-chain sample, 8 of 11 at-risk large
-wallets did nothing; 87% of wallets that *tried* to save their position repaid and still got liquidated because help was
-late or too small. Native contracts cannot self-trigger; keeper automation needs trust and infra and can be switched off.
-A single noisy or manipulated feed must never be able to spend a borrower's rescue funds.
+Existing rescue bots are faster single-source watchers, keepers, or same-chain confirmation. twin-signal makes **two-origin agreement the authorization condition**: `DualOriginGate` on Reactive Lasna records the first danger report as `1/2 — NO ACTION` and requests a callback only when a **different chain and different emitter** report danger for the same `(asset, positionId)` inside the window.
 
-## What this is
+- **Origin A:** `PriceBeacon.PriceUpdated` on Base Sepolia `84532` — oracle-style danger report.
+- **Origin B:** `PoolBeacon.PoolDanger` on Unichain Sepolia `1301` — AMM-spot danger report.
+- **Destination:** `RescueGate` on Base Sepolia verifies callback proxy + injected RVM sender + both timestamps, then calls `PositionVault.repayFromRescue` with `amount = min(neededToReachTargetHF, cap)`.
 
-A Reactive contract on **Reactive Lasna** (`DualOriginGate`) subscribes **natively** to two independent origin chains:
+## Freshness window: why 3s and what happens on a miss
 
-- **Origin A** — Base Sepolia `PriceBeacon.PriceUpdated` (oracle-style danger report), chain 84532
-- **Origin B** — Unichain Sepolia `PoolBeacon.PoolDanger` (AMM-spot danger report), chain 1301
+The window is tunable. The default `3s` is one Base Sepolia block (~2s) plus a small relay margin; the second origin is configured on a faster chain. It is not the only safety check: Lasna requires `|tsA − tsB| ≤ window`, and the destination re-checks both timestamps against Base time.
 
-It keeps one fresh correlation slot per `(asset, positionId)`. **A rescue callback is requested only when a *different
-chain* AND a *different emitter* reports danger for the same key inside a freshness window (3s).** The first event records
-one origin and requests nothing (`1/2 — NO ACTION`). On agreement (`2/2 — RESCUED`) it calls
-`requestCallbackV_1_0` to a Base Sepolia **RescueGate** with `amount = min(neededToReachTargetHF, cap)`.
+If the window is missed, the system **fails closed**: no callback, no repay, UI reads `STALE`, and only a new fresh pair can retry after cooldown.
 
-`RescueGate` authenticates `msg.sender == callback proxy` (`0x476F44b11F5C942c58f4c8E3d0300E5710743585`) and the
-injected first-160-bit RVM sender == our reactive contract, **re-checks both timestamps**, enforces cooldown + per-rescue
-cap + daily cap, and performs a **capped partial repay** on `PositionVault` from a borrower-pre-funded rescue allowance,
-lifting health factor above target. No keys, no unlimited approval, no keeper, no bridge.
+## Independence and residual risk
 
-**Signature mechanism (never cut): two-origin agreement is the authorization.** Visible within the first 30 seconds.
+In this demo both emitters are controlled testnet contracts, so they can share economic risk. What is proven is **provenance independence**: different chain, different emitter, different failure mode. It is not proof of uncorrelated production oracle data. A production version should use independent oracle/liquidity sources and disclose any shared infrastructure.
 
-## Architecture
+## Trust model
 
-- `contracts/DualOriginGate.sol` — Reactive `AbstractReactive`, `react()`, two `subscribe()`, `requestCallbackV_1_0`.
-- `contracts/RescueGate.sol` — authenticated destination callback on Base Sepolia.
-- `contracts/PositionVault.sol` — minimal lending adapter (collateral/debt, on-chain HF, capped rescue allowance, `repayFromRescue`).
-- `contracts/PriceBeacon.sol` / `contracts/PoolBeacon.sol` — controlled real on-chain testnet emitters (honestly labeled).
-- `app/` (Next.js App Router + TypeScript) — live dashboard `/`, proof `/setup`, recorded `/replay`, `/api/loop`, `/api/demo/trigger`.
-- No database. All state is on-chain; UI reads public RPC. Reactive lib `@reactive` = `Reactive-Network/reactive-lib-omni`.
+| component | who controls it | what it can do | what it cannot do |
+|---|---|---|---|
+| Borrower / position owner | wallet that opened the position | open position; pre-fund capped rescue allowance | force a callback or bypass two-origin agreement |
+| Origin A `PriceBeacon` | controlled testnet deployer in demo | emit oracle-style danger report on Base Sepolia | move funds or trigger repay alone |
+| Origin B `PoolBeacon` | controlled testnet deployer in demo | emit AMM-spot danger report on Unichain Sepolia | move funds or trigger repay alone |
+| `DualOriginGate` on Lasna | Reactive subscriptions + contract logic | request one callback after two fresh independent danger reports | hold user funds or spend allowance directly |
+| `RescueGate` on Base Sepolia | authenticated callback delivery | capped partial repay after proxy/RVM/freshness/cooldown/cap checks | pull collateral, exceed caps, accept UI calls |
+| Reactive Network + callback proxy | Reactive protocol infrastructure | deliver origin events and callback | forge destination auth; proxy + RVM sender are checked |
+| This UI | public RPC reads | show state, receipts, labeled replay | authorize rescue or fabricate callbacks |
+
+## Hard questions
+
+- **Relay stalls?** Fail closed. No fresh agreement inside the window means no callback; stale delivery is rejected on-chain.
+- **Both origins wrong simultaneously?** Possible in any multi-source design. Demo emitters are controlled; production needs independent sources. Caps, cooldown, daily limit, and allowance bound the damage.
+- **Who pays gas?** The reactive contract must be funded with lREACT and not be in debt; the borrower pre-funds the rescue allowance repaid on Base. The UI never auto-refills.
+- **Why partial repay?** It spends only `min(neededToReachTargetHF, cap)` — enough to restore target health factor, not a blank check.
 
 ## Run
 
@@ -49,23 +53,21 @@ npm run dev      # http://localhost:3000
 npm run build && npm run lint && npm run typecheck
 ```
 
-Contracts need Foundry (`forge`, `cast`). Solidity 0.8.29. No DB; no env required to run the UI with a recorded replay;
-set env (see `.env.example`) for live on-chain reads.
+No DB. No env is required for the labeled recorded replay. Set `.env.local` / shell env from `.env.example` for live reads. Never commit real keys.
 
-### Real testnet deployment (testnet only; no mainnet)
+### Real testnet deployment (testnet only)
 
 ```bash
-forge script script/DeployBase.s.sol       --rpc-url $BASE_SEPOLIA_RPC_URL --broadcast --private-key $DEPLOYER_KEY
-forge script script/DeployUnichain.s.sol   --rpc-url $UNICHAIN_SEPOLIA_RPC_URL --broadcast --private-key $DEPLOYER_KEY
+forge script script/DeployBase.s.sol     --rpc-url $BASE_SEPOLIA_RPC_URL --broadcast --private-key $DEPLOYER_KEY
+forge script script/DeployUnichain.s.sol --rpc-url $UNICHAIN_SEPOLIA_RPC_URL --broadcast --private-key $DEPLOYER_KEY
 PRICE_BEACON_ADDRESS=.. POOL_BEACON_ADDRESS=.. RESCUE_GATE_ADDRESS=.. \
   forge script script/DeployReactive.s.sol --rpc-url $LASNA_RPC_URL --broadcast --private-key $REACTIVE_KEY
 # then: cast send $RESCUE_GATE "setReactiveContract(address)" $REACTIVE_CONTRACT_ADDRESS --rpc-url $BASE_SEPOLIA_RPC_URL ...
 # fund reactive with lREACT; open a position + fund rescue; trigger script/TriggerWick.s.sol (A on Base, B on Unichain)
 ```
 
-See `.env.example`. Honest scope: **controlled testnet emitters**, **minimal local lending adapter**, **testnet only**;
-two origins can share economic risk — independence shown is provenance (different chain + emitter + failure mode).
+If only `DEPLOYER_KEY` is set locally, use it as the testnet signer for the other roles in your shell (`REACTIVE_KEY="$DEPLOYER_KEY"`, `DEMO_PRIVATE_KEY="$DEPLOYER_KEY"`) without printing it. The Reactive faucet converts Sepolia ETH to lREACT per the hackathon brief.
 
-## Env
+## Honest limits
 
-See `.env.example`. No secrets committed; server-only `DEMO_PRIVATE_KEY`/`DEMO_TOKEN` never exposed to the browser.
+Controlled emitters; minimal lending adapter; testnet only; no mainnet; no production oracle independence; no auto-refill; no unlimited approval. Cached/recorded UI states are labeled and never presented as live.
