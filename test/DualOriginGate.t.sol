@@ -15,6 +15,7 @@ contract DualOriginGateTest is Test {
     bytes32 constant PRICE_TOPIC0 = keccak256("PriceUpdated(bytes32,uint256,uint256,uint256,uint256,uint256,bool)");
     bytes32 constant POOL_TOPIC0 = keccak256("PoolDanger(bytes32,uint256,uint256,uint256,bool)");
     bytes4 constant RESCUE_SELECTOR = bytes4(keccak256("rescue(address,uint256,uint256,uint256,uint256)"));
+    uint256 constant REACTIVE_IGNORE = 0xa65f96fc951c35ead38878e0f0b7a3c744a6f5ccc1476b313353ce31712313ad;
 
     address originA = address(0xA);
     address originB = address(0xB);
@@ -103,8 +104,56 @@ contract DualOriginGateTest is Test {
         assertEq(subscriber, address(gate));
     }
 
-    // ---------- single-origin refusal ----------
+    // ---------- subscription recovery ----------
 
+    function test_restore_subscriptions_reissues_both() public {
+        // Start from a clean slate: drop the constructor's two entries.
+        (uint256 c0, address a0, uint256 t0,,,,) = sys.subscriptions(0);
+        vm.prank(address(gate));
+        sys.unsubscribe(c0, a0, t0, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE);
+        (uint256 c1, address a1, uint256 t1,,,,) = sys.subscriptions(0);
+        vm.prank(address(gate));
+        sys.unsubscribe(c1, a1, t1, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE);
+        assertEq(sys.subscriptionCount(), 0, "cleared");
+
+        // Non-owner cannot restore.
+        vm.prank(address(0xBEEF));
+        vm.expectRevert(DualOriginGate.NotOwner.selector);
+        gate.restoreSubscriptions();
+
+        // Owner restores: expect the event and both system calls.
+        vm.expectEmit(true, true, true, true, address(gate));
+        emit DualOriginGate.SubscriptionsRestored(ORIGIN_A_CHAIN, originA, ORIGIN_B_CHAIN, originB);
+        gate.restoreSubscriptions();
+
+        assertEq(sys.subscriptionCount(), 2, "both re-subscribed");
+        (uint256 chainId, address contractAddr, uint256 topic0,,,, address subscriber) = sys.subscriptions(0);
+        assertEq(chainId, ORIGIN_A_CHAIN);
+        assertEq(contractAddr, originA);
+        assertEq(topic0, uint256(PRICE_TOPIC0));
+        assertEq(subscriber, address(gate), "subscriber is the gate itself");
+        (chainId, contractAddr, topic0,,,, subscriber) = sys.subscriptions(1);
+        assertEq(chainId, ORIGIN_B_CHAIN);
+        assertEq(contractAddr, originB);
+        assertEq(topic0, uint256(POOL_TOPIC0));
+        assertEq(subscriber, address(gate));
+    }
+
+    function test_restore_subscriptions_is_idempotent() public {
+        // Calling again while active simply registers the filters once more.
+        gate.restoreSubscriptions();
+        assertEq(sys.subscriptionCount(), 4, "re-registration is harmless");
+    }
+
+    function test_restore_does_not_weaken_agreement() public {
+        gate.restoreSubscriptions();
+        _react(_logA(block.timestamp, true, 0.9e18, 100e18, 80e18));
+        assertEq(sys.callbackRequestCount(), 0, "origin A alone still ignored");
+        _react(_logB(block.timestamp + 1, true, 0.9e18));
+        assertEq(sys.callbackRequestCount(), 1, "agreement still required and granted");
+    }
+
+    // ---------- single-origin refusal ----------
     function test_single_origin_A_no_callback() public {
         uint256 t = block.timestamp;
         _react(_logA(t, true, 0.9e18, 100e18, 80e18));

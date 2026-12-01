@@ -85,6 +85,8 @@ contract DualOriginGate is AbstractReactive {
     );
     event SingleOriginIgnored(bytes32 indexed key, uint256 chainId, address emitter);
     event FreshnessWindowSet(uint256 windowSeconds);
+    /// @notice Emitted each time the owner (re)establishes the two origin subscriptions.
+    event SubscriptionsRestored(uint256 originAChain, address originA, uint256 originBChain, address originB);
 
     error NotOwner();
 
@@ -118,10 +120,28 @@ contract DualOriginGate is AbstractReactive {
         owner = msg.sender;
 
         // ---- native multi-origin subscriptions via Reactive system contract ----
+        _subscribeBothOrigins();
+    }
+
+    /// @dev Single place that registers both origin filters. Called from the
+    ///      constructor and from `restoreSubscriptions()`, so a subscription that
+    ///      goes inactive on the Reactive side can be re-established without a
+    ///      redeploy. `subscribe` always registers `msg.sender`, so it must be
+    ///      the gate itself that calls it.
+    function _subscribeBothOrigins() internal {
         SYSTEM.subscribe(
-            originAChain_, originA_, PRICE_UPDATED_TOPIC0, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE
+            originAChain, originA, PRICE_UPDATED_TOPIC0, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE
         );
-        SYSTEM.subscribe(originBChain_, originB_, POOL_DANGER_TOPIC0, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE);
+        SYSTEM.subscribe(originBChain, originB, POOL_DANGER_TOPIC0, REACTIVE_IGNORE, REACTIVE_IGNORE, REACTIVE_IGNORE);
+        emit SubscriptionsRestored(originAChain, originA, originBChain, originB);
+    }
+
+    /// @notice Re-register both origin filters with the Reactive system contract.
+    /// @dev    Recovery path for a subscription that became inactive on the
+    ///         Reactive side. Idempotent: registering again is harmless if the
+    ///         filters are already active. Owner-only; touches no matching logic.
+    function restoreSubscriptions() external onlyOwner {
+        _subscribeBothOrigins();
     }
 
     function setFreshnessWindow(uint256 windowSeconds) external onlyOwner {
