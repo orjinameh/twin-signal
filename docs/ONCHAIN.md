@@ -1,5 +1,10 @@
 # Live testnet deployment
 
+> **Superseded on 2026-12-01.** The `DualOriginGate` below was rebuilt after its Lasna subscriptions
+> were reported `Active: false` by the subscription registry. The replacement stack is documented in
+> [Rebuilt stack](#rebuilt-stack-2026-12-01) at the end of this file. Every hash in this document is
+> real and is kept as history; the origin beacons are unchanged and shared by both deployments.
+
 Real, funded run on 2026-12-01. Signer (public): `0xa451524f63fc3f8a373414140d4D6a756430f305`.
 Nothing here is simulated: every hash below is a mined transaction you can open in the listed explorer.
 
@@ -100,3 +105,46 @@ Base Sepolia's default RPC caps `eth_getLogs` at 200 blocks, so `/api/loop` scan
 (halving the range if a provider rejects it) and stops at the first chunk with results. That keeps the live
 dashboard honest (real hashes, `cached:false`) without asking a public RPC for `fromBlock: earliest`.
 
+
+## Rebuilt stack (2026-12-01)
+
+The Lasna subscription registry (`rnk_getFilters`) reported both filters of the previous gate as
+`Active: false`, so it received no further react() calls. `DualOriginGate` now exposes an owner-only
+`restoreSubscriptions()` so this is recoverable in place; the rebuilt gate was deployed fresh and both
+of its filters were confirmed `Active: true` before use.
+
+| Contract | Chain | Address | Deploy tx |
+|---|---|---|---|
+| PriceBeacon (origin A, unchanged) | Base Sepolia (84532) | `0x401a136E339e44Bc9c888EccD5213785d9927645` | [`0x518e5497…2f0a`](https://sepolia.basescan.org/tx/0x518e5497284fdbf5aae2861423580cfa7612216a2e04c924958f9cc80fcf2f0a) |
+| PositionVault | Base Sepolia (84532) | `0x1cf30C0186Fae395c9025dFd3Cb8d86Bd36f9f23` | [`0xdd8eec4e…1e644`](https://sepolia.basescan.org/tx/0xdd8eec4e34d916ddb21789e7e71b46c24dadd644eaa591cef3581612ca21e644) |
+| RescueGate (destination) | Base Sepolia (84532) | `0x48b39BF618476Ad62836779FAC2718F07e22409B` | [`0x3bc95e9e…92ee`](https://sepolia.basescan.org/tx/0x3bc95e9ea8ce9113018e2319ae75d57b69b891acb69050c1c34a63ba97c592ee) |
+| PoolBeacon (origin B, unchanged) | Unichain Sepolia (1301) | `0xE130317d7596166a10C21BECb6ffBE0C62BC8E83` | [`0xd0f456eb…55ea`](https://sepolia.uniscan.xyz/tx/0xd0f456ebb0bd9ad2d399cade91dc6bbc4e1b9ba349a2b9f0679a71fda5bd55ea) |
+| DualOriginGate (reactive) | Lasna (5318007) | `0x937706E61A0e8D3B5FdEd7CF4959aa3012D61543` | [`0xb4f43159…5cf7`](https://lasna.reactscan.net/tx/0xb4f431597543452fe46fd28fbc6eed994cda923e216731afdad1c6b26ac85cf7) |
+
+| Step | Tx | Explorer |
+|---|---|---|
+| `RescueGate.setReactiveContract(new gate)` | `0x09e53cb3…523c` | [BaseScan](https://sepolia.basescan.org/tx/0x09e53cb3efbe7845b957813b47583ce0434b51eff11298879a890d041c0c523c) |
+| Fund new gate with 0.1 lREACT | `0x265aa12f…6f7f` | [Reactscan](https://lasna.reactscan.net/tx/0x265aa12f1096b183d49acf46e5dd5273e8c0d34ba1119455f8a809151edd6f7f) |
+| Open position 1 (collateral 0.018, debt 0.012) | `0x61af09e1…542c` | [BaseScan](https://sepolia.basescan.org/tx/0x61af09e1f7d91980706737c3c9476d56848034b621d7270f6b360766039f542c) |
+| Fund rescue allowance 0.001 | `0xd6179182…0f42` | [BaseScan](https://sepolia.basescan.org/tx/0xd61791820685e575272940170b22bdf9fb3492fe54b5f959b0b62cba9bf80f42) |
+
+Both subscriptions were confirmed `Active: true` in `rnk_getFilters` before any loop was run.
+
+### Positive attempt on the rebuilt stack
+
+| Leg | Tx | Chain |
+|---|---|---|
+| origin A (`PriceUpdated`, danger) | [`0x27265693…ae7f`](https://sepolia.basescan.org/tx/0x27265693bac55775b03d52a6801bbb0c34ebff7ef81b042681181708f5fdae7f) | Base Sepolia |
+| origin B (`PoolDanger`, danger) | [`0x0376ba1a…bfa3`](https://sepolia.uniscan.xyz/tx/0x0376ba1abdc1810a87e48997ea9f3d9c770480d9287523011cc1a6372ffebfa3) | Unichain Sepolia |
+| reaction | [`0x9af27a4d…4b63`](https://lasna.reactscan.net/tx/0x9af27a4d87774f56159b93e1aeae9fee9e7121e3b198b6cd5cd672b505234b63) | Lasna |
+| callback | **none** | Base Sepolia |
+
+The reaction emitted `OriginRecorded → AgreementReached → CallbackRequested` and dispatched
+`requestCallbackV_1_0` to chain 84532 with `rescue(positionId=1, amount=0.0045e18, tsA, tsB)`, the two
+origin timestamps 2 s apart. **No transaction reached the destination**: `RescueGate` has no logs across
+2,000 Base blocks, and Base Sepolia's callback proxy has no logs across its last 4,000, while Lasna
+recorded many callback requests for the same chain from other contracts in that window. The gate's
+`SYSTEM.debt` is `0`, so this is not the debt condition described elsewhere.
+
+This is why the latency evidence records zero completed loops; see `out/20_latency_evidence.md` in the
+project workspace.
