@@ -33,7 +33,7 @@ export default function ReplayPage() {
         recorded {fx.recordedKind} · not live · no fabricated hashes
       </div>
 
-      <div className="mt-5 rounded-lg border border-border bg-bg-elev p-4">
+      <div className="mt-5 rounded-lg border border-border bg-bg-elev p-4" data-testid="replay-card">
         <div className="mb-3 flex items-center justify-between gap-3">
           <GateBadge state={step === "1/2" ? "1/2_NO_ACTION" : step === "2/2" ? "2/2_RESCUED" : "IDLE"} />
           <span className="text-xs text-text-dim">{window3(fx.freshnessWindowSeconds)}s freshness window</span>
@@ -47,7 +47,7 @@ export default function ReplayPage() {
             body={`Different chain + emitter + failure mode. Badge: 2/2 — RESCUED. One authenticated callback. Repay ${wei(fx.repayAmount)} ETH (cap ${wei(fx.repayCap)} ETH). HF ${n2(fx.healthFactorBefore)} → ${n2(fx.healthFactorAfter)}.`} />
         </ol>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4" data-testid="replay-stats">
           <Stat k="1/2 callbacks" v="0" />
           <Stat k="2/2 callbacks" v="1" />
           <Stat k="HF before" v={n2(fx.healthFactorBefore)} />
@@ -56,8 +56,8 @@ export default function ReplayPage() {
 
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" onClick={() => setStep("start")} className="min-h-[var(--tap)] rounded-md border border-border-strong px-3 py-2 text-sm hover:border-accent">Reset</button>
-          <button type="button" onClick={() => setStep("1/2")} className="min-h-[var(--tap)] rounded-md border border-warn px-3 py-2 text-sm text-warn hover:border-warn">Replay false wick (1/2)</button>
-          <button type="button" onClick={() => setStep("2/2")} className="min-h-[var(--tap)] rounded-md border border-accent bg-accent-wash px-3 py-2 text-sm text-accent hover:border-accent-strong">Replay second origin (2/2)</button>
+          <button type="button" data-testid="replay-false-wick" onClick={() => setStep("1/2")} className="min-h-[var(--tap)] rounded-md border border-warn px-3 py-2 text-sm text-warn hover:border-warn">Replay false wick (1/2)</button>
+          <button type="button" data-testid="replay-second-origin" onClick={() => setStep("2/2")} className="min-h-[var(--tap)] rounded-md border border-accent bg-accent-wash px-3 py-2 text-sm text-accent hover:border-accent-strong">Replay second origin (2/2)</button>
         </div>
       </div>
 

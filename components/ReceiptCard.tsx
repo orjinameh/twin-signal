@@ -71,7 +71,7 @@ export function ReceiptCard({ data }: { data: LoopResponse | null }) {
 
   return (
     <RevealStagger trigger={data.callbackTx ?? data.gateState} className="rounded-lg border border-border bg-bg-elev p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3" data-testid="receipt-card">
         <h2 className="text-sm font-semibold">Rescue Receipt</h2>
         <div className="flex items-center gap-2">
           {data.recorded && (

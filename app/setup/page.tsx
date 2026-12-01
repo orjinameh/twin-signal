@@ -140,7 +140,7 @@ export default function SetupPage() {
       </section>
 
       {(data?.recorded || data?.cached) && (
-        <p className="mt-5 rounded-md border border-warn bg-warn-wash px-3 py-2 text-xs text-warn">
+        <p className="mt-5 rounded-md border border-warn bg-warn-wash px-3 py-2 text-xs text-warn" data-testid="setup-replay-banner">
           Showing {data.recorded ? "recorded replay" : "cached"} data, not live on-chain state. {data.note ?? ""}
         </p>
       )}

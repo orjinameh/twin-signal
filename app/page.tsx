@@ -95,7 +95,7 @@ export default function Home() {
       </header>
 
       {/* honest status */}
-      <div className="mb-5 flex flex-wrap items-center gap-2 text-xs">
+      <div className="mb-5 flex flex-wrap items-center gap-2 text-xs" data-testid="scope-pills">
         <Pill>testnet only</Pill>
         <Pill>controlled emitters</Pill>
         <Pill>minimal lending adapter</Pill>
@@ -106,7 +106,7 @@ export default function Home() {
 
       {/* the two-origin meter + gate */}
       <AgreementMoment active={agreed}>
-        <section aria-label="Two-origin agreement meter" className="mb-5 rounded-xl border border-border bg-bg-elev p-5" data-agree-root>
+        <section aria-label="Two-origin agreement meter" className="mb-5 rounded-xl border border-border bg-bg-elev p-5" data-agree-root data-testid="agreement-meter">
           <h2 className="sr-only">Two-origin agreement meter</h2>
           <div className="grid items-center gap-4 md:grid-cols-[1fr_auto_1fr]">
             <div data-agree><OriginPanel o={originA} freshnessWindow={windowSeconds} explorerBase={chains.base.explorerTxBase} now={now} /></div>
@@ -144,7 +144,7 @@ export default function Home() {
       </AgreementMoment>
 
       {/* headline metrics */}
-      <section aria-label="Position state" className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Position state" className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" data-testid="metrics">
         <Metric label="Health Factor" value={hfDisplay != null ? hfDisplay.toFixed(4) : "—"} sub={`target ${num(data?.targetHealthFactor)?.toFixed(2) ?? "1.20"}`} accent={hfDisplay != null && hfDisplay >= (num(data?.targetHealthFactor) ?? 1.2)} loading={loading} />
         <Metric label="HF before → after" value={data?.healthFactorBefore ? `${n2(data.healthFactorBefore)} → ${n2(data.healthFactorAfter)}` : "—"} sub="measured on-chain when live" loading={loading} />
         <Metric label="Repay (capped)" value={data?.repayAmount ? `${wei(data.repayAmount)} ETH` : "—"} sub={`cap ${data?.repayCap ? wei(data.repayCap) : "—"} · daily ${data?.dailyCap ? wei(data.dailyCap) : "—"}`} loading={loading} />
@@ -170,7 +170,7 @@ export default function Home() {
 
       {/* amplifiers */}
       {AMPLIFY_PROVENANCE && (
-        <div className="mb-5">
+        <div className="mb-5" data-testid="provenance-wrap">
           <ProvenancePanel originA={originA} originB={originB} freshnessWindow={windowSeconds} reactiveTx={data?.reactiveTx ?? null} recorded={data?.recorded} />
         </div>
       )}
@@ -203,7 +203,7 @@ export default function Home() {
       </section>
 
       {/* trust model */}
-      <section aria-label="Trust model" className="mb-5 rounded-lg border border-border bg-bg-elev p-4">
+      <section aria-label="Trust model" className="mb-5 rounded-lg border border-border bg-bg-elev p-4" data-testid="trust-model">
         <h2 className="mb-2 text-sm font-semibold">Trust model</h2>
         <div className="overflow-x-auto rounded-md border border-border">
           <table className="w-full min-w-[720px] text-xs">
@@ -236,7 +236,7 @@ export default function Home() {
       </section>
 
       {/* safety properties */}
-      <section aria-label="Safety properties" className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs">
+      <section aria-label="Safety properties" className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 text-xs" data-testid="safety">
         <Safety title="Two-origin agreement is authorization" body="Callback only when a different chain + different emitter reports danger for the same key inside the window." />
         <Safety title="Authenticated callback" body={`RescueGate requires msg.sender == ${shortProxy(BASE_SEPOLIA_CALLBACK_PROXY)} and injected RVM sender == our reactive contract.`} />
         <Safety title="Capped, non-custodial" body="amount = min(neededToReachTargetHF, cap); per-rescue + daily caps; cooldown; pre-funded allowance; no keys, no unlimited approval." />
@@ -245,7 +245,7 @@ export default function Home() {
         <Safety title="No fake success" body="No callback without a real on-chain RescueExecuted; live tx hashes + measured latency; cached/recorded fallbacks are labeled." />
       </section>
 
-      <footer className="border-t border-border pt-4 text-[11px] text-text-dim">
+      <footer className="border-t border-border pt-4 text-[11px] text-text-dim" data-testid="limits-footer">
         <p>
           Minimal lending adapter, not a production lending market. Controlled testnet emitters, not trustless oracles.
           In this demo both origins can share economic risk; independence shown is <em>provenance</em> (different chain +

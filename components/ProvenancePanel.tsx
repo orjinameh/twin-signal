@@ -34,7 +34,7 @@ export function ProvenancePanel({ originA, originB, freshnessWindow, reactiveTx,
         <ProvenanceTile o={originB} />
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2 text-xs md:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-2 text-xs md:grid-cols-4" data-testid="provenance-guards">
         <Guard label="different chains" ok={!sameChain} />
         <Guard label="different emitters" ok={!sameEmitter} />
         <Guard label={`|Δts| ≤ ${w}s`} ok={dt == null ? null : dt <= w} detail={dt == null ? "—" : `${dt}s`} />

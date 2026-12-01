@@ -55,18 +55,30 @@ npm run build && npm run lint && npm run typecheck
 
 No DB. No env is required for the labeled recorded replay. Set `.env.local` / shell env from `.env.example` for live reads. Never commit real keys.
 
-### Real testnet deployment (testnet only)
+### Live testnet deployment (already running)
+
+This repo ships with a real, funded testnet deployment — see **[`docs/ONCHAIN.md`](docs/ONCHAIN.md)** for every
+deploy tx, faucet tx, the full loop's hashes and the measured latency. Set the five addresses from `.env.example`
+(the reference values are already filled in) and `npm run dev` reads the live chain state.
+
+### Redeploying to a fresh testnet
 
 ```bash
 forge script script/DeployBase.s.sol     --rpc-url $BASE_SEPOLIA_RPC_URL --broadcast --private-key $DEPLOYER_KEY
-forge script script/DeployUnichain.s.sol --rpc-url $UNICHAIN_SEPOLIA_RPC_URL --broadcast --private-key $DEPLOYER_KEY
+forge script script/DeployUnichain.s.sol --rpc-url $UNICHAIN_SEPOLIA_RPC_URL --broadcast --private-key $DEPLOYER_KEY \
+  --priority-gas-price 0.000001gwei --gas-estimate-multiplier 130    # Unichain gas is tight; send a low priority fee
 PRICE_BEACON_ADDRESS=.. POOL_BEACON_ADDRESS=.. RESCUE_GATE_ADDRESS=.. \
   forge script script/DeployReactive.s.sol --rpc-url $LASNA_RPC_URL --broadcast --private-key $REACTIVE_KEY
 # then: cast send $RESCUE_GATE "setReactiveContract(address)" $REACTIVE_CONTRACT_ADDRESS --rpc-url $BASE_SEPOLIA_RPC_URL ...
-# fund reactive with lREACT; open a position + fund rescue; trigger script/TriggerWick.s.sol (A on Base, B on Unichain)
+# fund the reactive contract with lREACT; open a position + fund rescue; run script/TriggerWick.s.sol (A on Base, B on Unichain)
 ```
 
-If only `DEPLOYER_KEY` is set locally, use it as the testnet signer for the other roles in your shell (`REACTIVE_KEY="$DEPLOYER_KEY"`, `DEMO_PRIVATE_KEY="$DEPLOYER_KEY"`) without printing it. The Reactive faucet converts Sepolia ETH to lREACT per the hackathon brief.
+If only `DEPLOYER_KEY` is set locally, use it as the testnet signer for the other roles in your shell (`REACTIVE_KEY="$DEPLOYER_KEY"`, `DEMO_PRIVATE_KEY="$DEPLOYER_KEY"`) without printing it.
+
+**lREACT faucet:** send Sepolia ETH to the faucet — `0x2afaFD298b23b62760711756088F75B7409f5967` on Base Sepolia
+or `0x9b9BB25f1A81078C544C829c5EB7822d747Cf434` on Ethereum Sepolia. The rate is **100 lREACT per 1 ETH**, max
+5 ETH per tx, **no minimum** (a 0.005 ETH send works and converts to 0.5 lREACT). A value-transfer is enough; a
+selector call via `request(address)` also works.
 
 ## Honest limits
 
