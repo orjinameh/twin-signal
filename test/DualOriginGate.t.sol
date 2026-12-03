@@ -39,6 +39,8 @@ contract DualOriginGateTest is Test {
         gate = new DualOriginGate(
             originA, originB, destination, ORIGIN_A_CHAIN, ORIGIN_B_CHAIN, DEST_CHAIN, WINDOW, CAP, TARGET, 1_000_000
         );
+        // Fund the gate so it can pay the dispatch fee on each reaction.
+        vm.deal(address(gate), 4 * uint256(gate.callbackGasLimit()) * gate.callbackFeePerGas());
     }
 
     // ---------- helpers ----------

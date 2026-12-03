@@ -41,6 +41,16 @@ contract DualOriginGate is AbstractReactive {
     bytes4 public constant RESCUE_SELECTOR = bytes4(keccak256("rescue(address,uint256,uint256,uint256,uint256)"));
     uint64 public immutable callbackGasLimit;
 
+    /// @notice lREACT wei charged per unit of callback gas when dispatching. The deployed
+    ///         system contract takes this as `msg.value` on the dispatch call.
+    ///
+    ///         Measured on Lasna (`cast run` of reaction 0xab2c6566…, gasLimit 1,000,000):
+    ///         `SYSTEM.pay()` billed 0.0163619 lREACT = 16,361,900,000,000,000 wei, i.e.
+    ///         16,361,900,000 wei per gas. Rounded UP to 16,362,000,000 so the dispatch can
+    ///         never underpay when the platform's rate drifts up slightly. The overpay is
+    ///         ~0.00005 lREACT per callback at the measured rate.
+    uint256 public callbackFeePerGas = 16_362_000_000;
+
     // ---- policy ----
     uint256 public freshnessWindow; // seconds; start 3s, tunable
     uint256 public constant CLOCK_SKEW = 30; // tolerance for cross-chain clock drift + processing
@@ -147,6 +157,12 @@ contract DualOriginGate is AbstractReactive {
     function setFreshnessWindow(uint256 windowSeconds) external onlyOwner {
         freshnessWindow = windowSeconds;
         emit FreshnessWindowSet(windowSeconds);
+    }
+
+    /// @notice Adjust the per-gas callback dispatch fee. Owner-only, so a future fee
+    ///         change on the system contract does not require redeploying this gate.
+    function setCallbackFeePerGas(uint256 feePerGas) external onlyOwner {
+        callbackFeePerGas = feePerGas;
     }
 
     /// @inheritdoc IReactive
@@ -288,11 +304,19 @@ contract DualOriginGate is AbstractReactive {
             tsOriginB
         );
 
-        SYSTEM.requestCallbackV_1_0(
+        // The bundled library interface declares `requestCallbackV_1_0` as non-payable,
+        // but the deployed system contract charges the callback fee as `msg.value` at
+        // dispatch. Calling the typed interface therefore sends 0 and the request is
+        // emitted yet silently dropped. Pay the fee via a low-level call instead.
+        uint256 fee = uint256(callbackGasLimit) * callbackFeePerGas;
+        bytes memory callData = abi.encodeWithSelector(
+            ISystemContract.requestCallbackV_1_0.selector,
             ISystemContract.CallbackConfiguration_V_1_0({
                 chainId: destChain, recipient: destination, gasLimit: callbackGasLimit, payload: payload
             })
         );
+        (bool ok,) = address(SYSTEM).call{value: fee}(callData);
+        require(ok, "callback dispatch failed");
 
         emit CallbackRequested(key, positionId, destChain, destination, repayAmount);
 

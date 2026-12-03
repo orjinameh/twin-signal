@@ -69,6 +69,7 @@ contract RescueGateTest is Test {
             1.2e18,
             1_000_000
         );
+        vm.deal(address(gate), 8 * uint256(gate.callbackGasLimit()) * gate.callbackFeePerGas());
         rescueGate.setReactiveContract(address(gate));
 
         // open a real position: 100 ETH collateral, 80 debt, price 1.0 -> HF 1.25

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.29;
 
-import {ISystemContract} from "@reactive/src/interfaces/ISystemContract.sol";
+import {ISubscriptionService} from "@reactive/src/interfaces/ISubscriptionService.sol";
+import {IPayable} from "@reactive/src/interfaces/IPayable.sol";
 
 /// @title MockSystemContract
 /// @notice Test-only stand-in etched at 0x8888... on a local chain.
 ///         Records subscriptions + callback requests; performs NO real delivery.
 ///         Used by Foundry tests; never deployed. On Lasna the REAL system
 ///         contract at 0x8888... provides subscription matching + callback delivery.
-contract MockSystemContract is ISystemContract {
+contract MockSystemContract is ISubscriptionService, IPayable {
     struct Sub {
         uint256 chainId;
         address contractAddr;
@@ -24,6 +25,17 @@ contract MockSystemContract is ISystemContract {
         address recipient;
         uint64 gasLimit;
         bytes payload;
+    }
+
+    struct CallbackConfiguration_V_1_0 {
+        uint256 chainId;
+        address recipient;
+        uint64 gasLimit;
+        bytes payload;
+    }
+
+    enum CallbackVersion {
+        V_1_0
     }
 
     Sub[] public subscriptions;
@@ -72,7 +84,13 @@ contract MockSystemContract is ISystemContract {
         }
     }
 
-    function requestCallbackV_1_0(CallbackConfiguration_V_1_0 memory config) external {
+    /// @dev Declared payable because the gate now pays the dispatch fee as
+    ///      `msg.value`; the deployed system contract charges it there and drops
+    ///      a request that cannot cover it.
+    uint256 public constant FEE_PER_GAS = 16_362_000_000;
+
+    function requestCallbackV_1_0(CallbackConfiguration_V_1_0 memory config) external payable {
+        require(msg.value >= uint256(config.gasLimit) * FEE_PER_GAS, "callback fee not paid");
         callbackRequests.push(CallbackRequest(config.chainId, config.recipient, config.gasLimit, config.payload));
     }
 
