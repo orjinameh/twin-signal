@@ -236,6 +236,16 @@ async function recentLogs(
   return [];
 }
 
+
+/** Pick the emit recorded at `ts` by the gate; falls back to the newest one. */
+function pickLegAtTs<T extends { args: Record<string, unknown> }>(logs: T[], ts: unknown): T | undefined {
+  if (logs.length === 0) return undefined;
+  if (ts == null) return undefined;
+  const want = Number(ts);
+  if (!Number.isFinite(want)) return undefined;
+  return logs.find((l) => Number(l.args.timestamp) === want);
+}
+
 const DEFAULT_WINDOW_SECONDS = Number(process.env.NEXT_PUBLIC_FRESHNESS_WINDOW ?? 3);
 
 /** Optional recorded-run block anchors (see docs/ONCHAIN.md); keeps a demo discoverable. */
@@ -356,6 +366,19 @@ export async function GET(req: Request) {
     resp.freshnessWindowSeconds = DEFAULT_WINDOW_SECONDS;
   }
 
+  // ---- rescue events (callback on Base) ----
+  let lastRescue: { args: Record<string, unknown>; transactionHash: `0x${string}` } | null = null;
+  if (rescueGate && baseOk) {
+    const logs = (await recentLogs(
+      baseClient,
+      { address: rescueGate, event: RESCUE_EXECUTED, args: { positionId } },
+      200n,
+      10,
+      ANCHORS.base,
+    )) as Array<{ args: Record<string, unknown>; transactionHash: `0x${string}` }>;
+    lastRescue = logs[logs.length - 1] ?? null;
+  }
+
   // ---- origin events ----
   if (priceBeacon && baseOk) {
     const logs = (await recentLogs(
@@ -366,7 +389,9 @@ export async function GET(req: Request) {
       ANCHORS.base,
     )) as Array<{ args: Record<string, unknown>; transactionHash: `0x${string}`; blockNumber: bigint }>;
     const dangerLogs = logs.filter((l) => l.args.danger === true);
-    const last = dangerLogs[dangerLogs.length - 1];
+    // Prefer the emit whose source timestamp the gate recorded in RescueExecuted:
+    // a later duplicate of the same leg did not cause the callback.
+    const last = pickLegAtTs(dangerLogs, lastRescue?.args?.tsA) ?? dangerLogs[dangerLogs.length - 1];
     resp.originA = {
       kind: "A",
       chainId: BASE_SEPOLIA_CHAIN_ID,
@@ -398,7 +423,7 @@ export async function GET(req: Request) {
       ANCHORS.unichain,
     )) as Array<{ args: Record<string, unknown>; transactionHash: `0x${string}`; blockNumber: bigint }>;
     const dangerLogs = logs.filter((l) => l.args.danger === true);
-    const last = dangerLogs[dangerLogs.length - 1];
+    const last = pickLegAtTs(dangerLogs, lastRescue?.args?.tsB) ?? dangerLogs[dangerLogs.length - 1];
     resp.originB = {
       kind: "B",
       chainId: UNICHAIN_SEPOLIA_CHAIN_ID,
@@ -418,18 +443,6 @@ export async function GET(req: Request) {
     resp.originB.emitter = poolBeacon;
   }
 
-  // ---- rescue events (callback on Base) ----
-  let lastRescue: { args: Record<string, unknown>; transactionHash: `0x${string}` } | null = null;
-  if (rescueGate && baseOk) {
-    const logs = (await recentLogs(
-      baseClient,
-      { address: rescueGate, event: RESCUE_EXECUTED, args: { positionId } },
-      200n,
-      10,
-      ANCHORS.base,
-    )) as Array<{ args: Record<string, unknown>; transactionHash: `0x${string}` }>;
-    lastRescue = logs[logs.length - 1] ?? null;
-  }
   if (lastRescue) {
     const a = lastRescue.args;
     resp.callbackTx = lastRescue.transactionHash;
