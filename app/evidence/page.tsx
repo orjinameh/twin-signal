@@ -104,6 +104,7 @@ interface Evidence {
     rows: LatencyRow[];
     refusals: { scenarios: number; callbacks: number };
     callbacks?: number;
+    relay?: { requestsAccepted: number; requestsExecuted: number; note: string };
     corroboration: string;
   };
   verification: Record<string, string>;
@@ -215,6 +216,12 @@ export default function EvidencePage() {
             <Row k="Unit" v={data.latency.unit} />
             <Row k="Refusals" v={`${data.latency.refusals.scenarios} negative scenarios, ${data.latency.refusals.callbacks} callbacks`} />
             <Row k="Callbacks" v={`${data.latency.callbacks ?? 1} authenticated callback across all recorded scenarios`} />
+            {data.latency.relay ? (
+              <Row
+                k="Callback relay"
+                v={`${data.latency.relay.requestsExecuted} of ${data.latency.relay.requestsAccepted} dispatched requests executed \u00b7 ${data.latency.relay.note}`}
+              />
+            ) : null}
           </dl>
           <div className="mt-3 overflow-x-auto rounded-md border border-border">
             <table className="w-full min-w-[560px] text-xs">

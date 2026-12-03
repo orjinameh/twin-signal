@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "label": "Recorded testnet run \u2014 2026-12-01 (superseded deployment)",
-  "runDate": "2026-12-01",
+  "label": "Recorded testnet run \u2014 2026-12-03 (corrected callback dispatch)",
+  "runDate": "2026-12-03",
   "scope": "testnet only",
   "signer": "0xa451524f63fc3f8a373414140d4D6a756430f305",
   "chains": [
@@ -43,15 +43,15 @@
       "name": "PositionVault",
       "role": "lending adapter \u00b7 holds position state + pre-funded rescue allowance",
       "chain": "base",
-      "address": "0xCBa2c6dC094F9fc2161ec2d7ffA5a78cE16f1191",
-      "deployTx": "0x0791e1e30f3b2c45ed228b4c633bf09c1a81aa6a444ca0fb15bd651cb00ef9e3"
+      "address": "0x26c88042E636a399DC3569dcf8aa34D8Fba36d8E",
+      "deployTx": null
     },
     {
       "name": "RescueGate (destination)",
       "role": "destination \u00b7 authenticates the callback, capped repay",
       "chain": "base",
-      "address": "0xc199E6946B482879EE5f02878F2B67d3D1A30a21",
-      "deployTx": "0x345cf0cc97707f5eb16905247eb852e094a1c33559e74aad0f57cffe7004c4d8"
+      "address": "0x858c55308dF15eDf960faAe5dE25Fd5C76418616",
+      "deployTx": null
     },
     {
       "name": "PoolBeacon (origin B)",
@@ -62,32 +62,22 @@
     },
     {
       "name": "DualOriginGate (reactive)",
-      "role": "reactive \u00b7 two-origin agreement + callback request",
+      "role": "reactive \u00b7 two-origin agreement + zero-value callback request",
       "chain": "lasna",
-      "address": "0xFB1007c9aE4e02066fD7A4bf1a22E8f83CCA0e2C",
-      "deployTx": "0x388f76be37f6ddd8c94e9160c6fb91115473a9bde823d6a22bea1bdbca4ab37e"
+      "address": "0x583d90e058f5947506E57e629457c29df207aeCb",
+      "deployTx": null
     }
   ],
   "wiring": [
     {
-      "name": "PositionVault.setRescueGate(gate)",
-      "chain": "base",
-      "tx": "0xfcb0e1bba2cb481a66768bd310d6df26e0bf88aabb91996b4a671442af978351"
-    },
-    {
       "name": "RescueGate.setReactiveContract(gate)",
       "chain": "base",
-      "tx": "0xe4ff123412000575b8f4850d995ecc46df8994bbf8463208bebebe76247256f8"
+      "tx": "0xa293ebc209eda857271f5928f73ee83e39f157dcea1eda4d82c9908c63ac3d6e"
     },
     {
-      "name": "fund DualOriginGate with 0.1 lREACT",
+      "name": "fund DualOriginGate for callback fees (0.98 lREACT)",
       "chain": "lasna",
-      "tx": "0x999cb587a12eb9b51fd3e95032c745e1d26a98c1bf373814c7bb59789b3208a2"
-    },
-    {
-      "name": "lREACT faucet: 0.005 ETH \u2192 +0.5 lREACT",
-      "chain": "base",
-      "tx": "0x2a18d8d576940b035eecc7997e4b617aaf260f330388b18f7abe4aef103b3ba0"
+      "tx": "0x8b2991841dca60d4daef19d53a2448bcc941aee326b4daffdf2ee8509efe8cf8"
     }
   ],
   "position": {
@@ -95,159 +85,129 @@
     "asset": "keccak256(\"ETH\") = 0xaaaebeba3810b1e6b70781f14b2d72c1cb89c0b2b320c43bb67ff79f562f5ff4",
     "setup": [
       {
-        "step": "setPrice(keccak(\"ETH\"), 1.0e18)",
-        "tx": "0x23b635988bdbdf9aa37212f35cb4290a2744072e9dd06596cf253a42be283d9b"
+        "step": "setPrice(keccak(\"ETH\"), 0.5e18) \u2014 the wick",
+        "tx": null
       },
       {
-        "step": "openPosition(ETH, debt 0.03e18) value 0.04e18",
-        "tx": "0xe9f6c45c71b277aa5ce4290565a202de6647a2a80ba4f5938e9140a36b28e2b6"
+        "step": "openPosition(ETH, debt 0.004e18) value 0.004e18",
+        "tx": null
       },
       {
-        "step": "fundRescue(1) value 0.02e18",
-        "tx": "0xec417a1997f258b30f2502a9df9bbf3fe364b2f02be4724e7f222144b738c2dd"
-      },
-      {
-        "step": "setPrice(\u2026, 0.6e18) \u2014 the wick",
-        "tx": "0x841237df73087f097a13b866f405304fcad4644fe1315ad46ea3cf8d3186260d"
+        "step": "fundRescue(1) value 0.0024e18",
+        "tx": null
       }
     ],
     "afterWick": {
-      "healthFactor": "0.8e18",
+      "healthFactor": "0.5e18",
       "liquidatable": true,
-      "neededToReachTargetHF": "0.01e18"
+      "neededToReachTargetHF": "0.002333333333333334e18"
     }
   },
   "scenarios": [
     {
-      "id": "negative-a-only",
-      "kind": "negative",
-      "title": "Origin A alone",
-      "result": "REFUSED \u2014 no callback",
-      "narrative": "One danger report from Base Sepolia. The gate records it as 1/2 and stops.",
-      "flowNote": "Flow note: this scenario fired only origin A. The Lasna reaction shown is that origin's own reaction; there is no origin B and no callback step.",
-      "originA": {
-        "chain": "base",
-        "tx": "0x16ee23260bf5928414e8564851246a85c0a3b8839dad3c2fbb2eac7e28b6eb3b",
-        "blockTs": 1796120177
-      },
-      "originB": null,
-      "reactiveTx": "0xdb8db453d4d1ed203795301a9507c18258d1fd3a8562dbee22ce3de66baa3013",
-      "reactiveDetail": "status=0x1, exactly 2 logs: OriginRecorded(count=1) + SingleOriginIgnored. No CallbackRequested.",
-      "callbackTx": null,
-      "destinationDetail": "zero RescueExecuted logs on the gate; health factor stays 0.8"
-    },
-    {
-      "id": "negative-out-of-window",
-      "kind": "negative",
-      "title": "Origin A, then origin B 42 s later",
-      "result": "REFUSED \u2014 outside the 3 s window",
-      "narrative": "A second attempt fired both origins on their own chains 42 s apart. \u039442 s > 3 s freshness window.",
-      "flowNote": "Flow note: the record keeps the two Lasna reactions only as abbreviated hashes (0xb4cc48e1\u2026005f, 0x3cd64eec\u20269ef4). They are not expanded here, because expanding them would be inventing a value.",
-      "originA": {
-        "chain": "base",
-        "tx": null,
-        "blockTs": 1796120230
-      },
-      "originB": {
-        "chain": "unichain",
-        "tx": null,
-        "blockTs": 1796120272
-      },
-      "deltaSeconds": 42,
-      "reactiveTx": null,
-      "reactiveTxNote": "Two reactions on Lasna (0xb4cc48e1\u2026005f and 0x3cd64eec\u20269ef4) each emitted only SingleOriginIgnored. The record kept the abbreviated hashes; they are not expanded here.",
-      "callbackTx": null,
-      "destinationDetail": "no callback"
-    },
-    {
       "id": "positive-both-in-window",
       "kind": "positive",
       "title": "Origin A + origin B inside the window",
-      "result": "RESCUED \u2014 one authenticated callback",
-      "narrative": "Both origins broadcast back to back on their own chains. Different chain, different emitter, 1 s apart.",
-      "flowNote": "Flow note: the origin A pass recorded SingleOriginIgnored, then the origin B pass reached agreement and requested the callback. The reaction tx is the one that emitted AgreementReached + CallbackRequested.",
+      "result": "RESCUED \u2014 one authenticated callback, 1 s",
+      "narrative": "Origin B and origin A both landed in the same source second (0 s apart). The gate reached agreement on Lasna, dispatched the callback with zero value, and the destination repaid in the next Base block.",
+      "flowNote": "Flow note: the callback request carries no ETH value. The system contract bills the fee from the gate's own balance through pay(), which is the shape a real successful dispatch uses.",
       "originA": {
         "chain": "base",
-        "tx": "0xde3185e1b6ac74e4f71f780f21d3293c9b11ca757188bc5e99ab9b3823c8e93e",
-        "block": 65992059,
-        "blockTs": 1796120280
+        "tx": "0x0cb05b7a3001e6d8115a03973b6feeb466ba212f1eca63a87ce53d156f9cf177",
+        "block": 66861009,
+        "blockTs": 1796294070
       },
       "originB": {
         "chain": "unichain",
-        "tx": "0xaae1c0a63e0409a92a5c80fd898f6c21b2762e195bf68e10700fc2e8258d1b50",
-        "block": 69267853,
-        "blockTs": 1796120281
+        "tx": "0x783172f21d30b1f86855cfa965abf6db5bb42ffe07a3b0bff899259d746a72c9",
+        "block": 69441642,
+        "blockTs": 1796294070
       },
-      "reactiveTx": "0x3a916c701c0a11015ecb3d35e94df1a005fa4520b4e017a12b99c655cc604b0d",
-      "reactiveDetail": "sent to the system contract 0x8888\u20268888, status=0x1, 115,128 gas. Emitted SingleOriginIgnored (the A pass), then AgreementReached + CallbackRequested.",
-      "callbackTx": "0xca4411c193baeb16a7571b1c1cfdadfc617d4f25a09da4c42b7de4d8bec2f9e9",
-      "callbackDetail": "status=0x1, 199,128 gas",
+      "reactiveTx": "0xfac76383351c5fca18df04d812e1ebad660bedd97f1019f9e7012ccc445fb59f",
+      "reactiveDetail": "Lasna block 9847755, ts 1796294069. Emitted AgreementReached plus the system Callback log plus CallbackRequested; no revert.",
+      "callbackTx": "0x2139553964fd8930bc80aeed7c72044068ee99be4eaecca2f22a4abfd7a7058a",
+      "callbackDetail": "status=0x1, Base block 66861014, ts 1796294071",
       "callbackProxy": "0x476F44b11F5C942c58f4c8E3d0300E5710743585",
       "callbackFrom": "0xf9f61c1d3325e2d4abb55dd9e0db84f7a0d914b0",
       "rescueExecuted": {
         "positionId": 1,
-        "amount": "0.01e18",
-        "amountFormula": "min(needed 0.01, cap 5 ETH)",
-        "healthFactorBefore": "0.8e18",
+        "amount": "0.002333333333333334e18",
+        "amountFormula": "min(needed 0.002333333333333334, allowance 0.0024, cap 5)",
+        "healthFactorBefore": "0.5e18",
         "healthFactorAfter": "1.2e18",
-        "tsA": 1796120280,
-        "tsB": 1796120281,
-        "executedAt": 1796120282,
-        "reactive": "0xFB1007c9aE4e02066fD7A4bf1a22E8f83CCA0e2C"
+        "tsA": 1796294070,
+        "tsB": 1796294070,
+        "executedAt": 1796294071,
+        "reactive": "0x583d90e058f5947506E57e629457c29df207aeCb"
       },
       "vaultAfter": {
-        "debt": "0.03 \u2192 0.02",
-        "allowance": "0.02 \u2192 0.01",
         "healthFactor": "1.2",
         "liquidatable": false,
-        "lastRescueAt": 1796120282,
-        "dailySpent": "0.01 (under the 0.20 daily cap)",
-        "gateNonce": 1
+        "lastRescueAt": 1796294071,
+        "dailySpent": "0.002333333333333334 (under the 0.02 daily cap)"
       }
+    },
+    {
+      "id": "accepted-not-relayed",
+      "kind": "negative",
+      "title": "Dispatched, but no relayer picked it up",
+      "result": "ACCEPTED \u2014 no callback executed",
+      "narrative": "Four later loops reached the same agreement and dispatch. The gate emitted CallbackRequested each time, but no relayer executed the callback before the freshness ceiling expired.",
+      "flowNote": "Flow note: this is a delivery result, not a contract failure. The request is correct and the destination guards were open; the relay simply never happened.",
+      "originA": null,
+      "originB": null,
+      "reactiveTx": "0x6bd1636f8edfffd83328535f941230ebbf91dedbd0d1297b7308235aa953e67c",
+      "reactiveDetail": "Lasna block 0x964444. AgreementReached + system Callback log + CallbackRequested, status 0x1.",
+      "callbackTx": null,
+      "destinationDetail": "20 CallbackRequested emitted by the gate in this run, 1 executed. Position 2 had lastRescueAt 0 and dailySpent 0, so a call would have been accepted."
     }
   ],
   "latency": {
     "sampleCount": 1,
-    "failedAttempts": 0,
-    "definition": "latency = executedAt \u2212 max(tsA, tsB), read from the decoded RescueExecuted event of the callback tx",
+    "failedAttempts": 4,
+    "definition": "latency = callback block timestamp \u2212 max(tsA, tsB), rounded down to whole seconds (1 s block resolution)",
     "unit": "seconds",
+    "resolutionSeconds": 1,
     "rows": [
       {
         "scenario": "positive-both-in-window",
-        "tsA": 1796120280,
-        "tsB": 1796120281,
-        "executedAt": 1796120282,
+        "tsA": 1796294070,
+        "tsB": 1796294070,
+        "executedAt": 1796294071,
         "latencySeconds": 1
       }
     ],
     "refusals": {
-      "scenarios": 2,
+      "scenarios": 1,
       "callbacks": 0
     },
     "callbacks": 1,
-    "corroboration": "/api/loop returned latencyMs=1000 for this run and 10/10 consecutive polls were correct, 0.82\u20130.95 s each."
+    "relay": {
+      "requestsAccepted": 20,
+      "requestsExecuted": 1,
+      "note": "The system contract accepts the request; an external relayer executes it. In this window the relay race was won once out of twenty."
+    },
+    "corroboration": "Every value is read from a receipt or block header at scan time. Attempts after the first were polled for up to 40 s each (the freshness ceiling is 5 s window + 30 s clock skew)."
   },
   "stateAtRecording": {
-    "note": "Read once when this page was assembled. These are live values that move as the testnet advances; every write-side claim above is pinned to the transactions instead.",
-    "gateDebtWei": "24931600000000000",
-    "gateBalanceLreact": "0.0111168",
-    "gateDebtAtRun": "0",
-    "vaultDebtWei": "20000000000000000",
-    "vaultAllowanceWei": "10000000000000000",
-    "liveHealthFactor": "1.0 (the wick price 0.6 was never reset, so a fresh read differs from the 1.2 recorded at callback time)"
+    "note": "Read once when this page was assembled. These are live values that move as the testnet advances.",
+    "gateBalanceLreact": "0.0129084",
+    "nextPositionId": 6,
+    "liveHealthFactorPosition1": "1.2",
+    "liveHealthFactorPosition5": "0.5"
   },
   "verification": {
     "tsc": "PASS (exit 0)",
     "lint": "PASS (exit 0)",
-    "build": "PASS (Next 16.4.6)",
+    "build": "PASS",
     "forgeBuild": "PASS (exit 0)",
-    "forgeTest": "PASS \u2014 22/22 (13 reactive + 9 rescue)"
+    "forgeTest": "PASS \u2014 57/57"
   },
   "sources": {
     "onchainRun": "docs/ONCHAIN.md",
     "verify": "docs/VERIFY.md",
     "note": "Every hash and address on this page is copied from the recorded run, not recomputed or invented."
   },
-  "superseded": true,
-  "supersededNote": "These contracts were replaced when the Lasna subscription for DualOriginGate 0xFB1007c9... went inactive. Every hash here is real and kept as history. Current addresses: DualOriginGate 0x937706E61A0e8D3B5FdEd7CF4959aa3012D61543, RescueGate 0x48b39BF618476Ad62836779FAC2718F07e22409B, PositionVault 0x1cf30C0186Fae395c9025dFd3Cb8d86Bd36f9f23. The origin beacons below are unchanged and still live."
+  "superseded": false,
+  "supersededNote": ""
 }
