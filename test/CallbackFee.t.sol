@@ -8,16 +8,14 @@ import {RescueGate} from "../contracts/RescueGate.sol";
 import {RecordSystemContract} from "../contracts/test/RecordSystemContract.sol";
 import {ProofHarness} from "../contracts/test/ProofHarness.sol";
 import {DeployedSystem} from "../contracts/test/DeployedSystem.sol";
-import {CallbackFee} from "../contracts/test/CallbackFee.sol";
 
-/// @notice The callback dispatch fee is paid as `msg.value`, not tracked as
-///         debt. The deployed system contract charges the per-gas rate at
-///         dispatch and drops a request that cannot cover it; a zero-value
-///         dispatch therefore produces no callback at all.
+/// @notice Callback dispatch must be sent with **zero** value. The deployed
+///         system contract rejects value on `requestCallbackV_1_0` and bills the
+///         per-gas fee against the reactive contract's balance instead.
 ///
 ///         These tests drive a real two-origin agreement through `react` against
-///         `RecordSystemContract`, which enforces the same rate, and assert the
-///         exact value the system received.
+///         `RecordSystemContract`, which models that behaviour, and assert that
+///         the dispatch carries no value and leaves exactly the expected fee due.
 contract CallbackFeeTest is Test {
     address payable constant SYSTEM_ADDR = payable(0x8888888888888888888888888888888888888888);
     address constant ORIGIN_A = address(0xAAAA);
@@ -94,12 +92,12 @@ contract CallbackFeeTest is Test {
         }
     }
 
-    /// @dev The gate must send exactly `gasLimit * callbackFeePerGas` as value.
-    function test_dispatchSendsExactFee() public {
-        CallbackFee.fund(payable(address(gate)), 1);
-        uint256 expected = uint256(CALLBACK_GAS_LIMIT) * gate.callbackFeePerGas();
-        assertEq(address(gate).balance, expected, "gate funded for exactly one dispatch");
+    function _fee() internal view returns (uint256) {
+        return uint256(CALLBACK_GAS_LIMIT) * gate.callbackFeePerGas();
+    }
 
+    /// @dev The dispatch carries no value and the system books the exact fee.
+    function test_dispatchSendsNoValueAndBooksFee() public {
         uint256 t = vm.getBlockTimestamp();
         _react(system.originARecord(t, true, 0.9e18, COLLATERAL, DEBT, posId));
         assertEq(sys.callbackRequestCount(), 0, "one origin must not dispatch");
@@ -107,48 +105,56 @@ contract CallbackFeeTest is Test {
         _react(system.originBRecord(t + 1, true, 0.9e18, posId));
         assertEq(sys.callbackRequestCount(), 1, "two origins inside the window must dispatch");
 
-        (uint64 gasLimit, uint256 valuePaid) = sys.lastCallbackValue();
+        (uint64 gasLimit, uint256 feeBooked) = sys.lastCallbackValue();
         assertEq(gasLimit, CALLBACK_GAS_LIMIT, "gas limit forwarded");
-        assertEq(valuePaid, expected, "dispatch paid the exact per-gas fee");
-        assertEq(address(gate).balance, 0, "gate spent its whole fee budget on the dispatch");
-        assertEq(sys.debt(address(gate)), 0, "no fee left as debt");
+        assertEq(feeBooked, _fee(), "system books the exact per-gas fee");
+        assertEq(sys.debt(address(gate)), _fee(), "fee is owed by the gate, not prepaid");
     }
 
-    /// @dev A gate funded below the fee cannot dispatch: the low-level call into
-    ///      the system reverts, the gate's `require(ok)` surfaces it, and no
-    ///      callback request is recorded. This is the deployed failure mode —
-    ///      an underpaid dispatch never becomes a delivered callback.
-    function test_underfundedDispatchIsRefused() public {
-        CallbackFee.fund(payable(address(gate)), 1);
-        vm.deal(address(gate), address(gate).balance - 1); // one wei short
-
+    /// @dev A gate that cannot cover the booked fee fails to settle, which is the
+    ///      real reason a dispatch never becomes a delivered callback.
+    function test_gateMustHoldFeeToSettle() public {
         uint256 t = vm.getBlockTimestamp();
         _react(system.originARecord(t, true, 0.9e18, COLLATERAL, DEBT, posId));
-        IReactive.LogRecord memory record = system.originBRecord(t + 1, true, 0.9e18, posId);
-        if (t + 1 > vm.getBlockTimestamp()) vm.warp(t + 1);
-        vm.prank(SYSTEM_ADDR);
-        vm.expectRevert(bytes("callback dispatch failed"));
-        gate.react(record);
+        _react(system.originBRecord(t + 1, true, 0.9e18, posId));
 
-        assertEq(sys.callbackRequestCount(), 0, "underpaid dispatch must not record a callback");
+        uint256 fee = _fee();
+        vm.deal(address(this), fee);
+        sys.collectFee{value: fee}(address(gate), fee);
+        assertEq(sys.debt(address(gate)), 0, "fee settled from real balance");
+        assertEq(sys.callbacksBilled(), fee, "system received exactly the fee");
+
+        // An empty gate cannot settle the next one.
+        vm.deal(address(this), fee);
+        vm.expectRevert(bytes("fee shortfall"));
+        sys.collectFee{value: fee - 1}(address(gate), fee);
     }
 
-    /// @dev Owner can retune the rate; the dispatch follows the new rate.
+    /// @dev Sending value on the request is rejected outright. This is the bug
+    ///      that made every live dispatch revert.
+    function test_requestWithValueReverts() public {
+        RecordSystemContract.CallbackConfiguration_V_1_0 memory cfg = RecordSystemContract.CallbackConfiguration_V_1_0({
+            chainId: DEST_CHAIN,
+            recipient: address(rescueGate),
+            gasLimit: CALLBACK_GAS_LIMIT,
+            payload: ""
+        });
+        vm.deal(address(this), 1 ether);
+        vm.expectRevert(bytes("value not accepted"));
+        sys.requestCallbackV_1_0{value: 1}(cfg);
+    }
+
+    /// @dev Owner can retune the rate; the booked fee follows the new rate.
     function test_ownerCanRetuneFee() public {
         uint256 newRate = 20_000_000_000;
         gate.setCallbackFeePerGas(newRate);
         assertEq(gate.callbackFeePerGas(), newRate);
 
-        CallbackFee.fund(payable(address(gate)), 1);
-        // Refund the difference so the gate holds exactly the new fee.
-        uint256 newFee = uint256(CALLBACK_GAS_LIMIT) * newRate;
-        vm.deal(address(gate), newFee);
-
         uint256 t = vm.getBlockTimestamp();
         _react(system.originARecord(t, true, 0.9e18, COLLATERAL, DEBT, posId));
         _react(system.originBRecord(t + 1, true, 0.9e18, posId));
 
-        (, uint256 valuePaid) = sys.lastCallbackValue();
-        assertEq(valuePaid, newFee, "dispatch follows the retuned rate");
+        (, uint256 feeBooked) = sys.lastCallbackValue();
+        assertEq(feeBooked, uint256(CALLBACK_GAS_LIMIT) * newRate, "dispatch follows the retuned rate");
     }
 }

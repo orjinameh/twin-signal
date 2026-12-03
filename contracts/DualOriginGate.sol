@@ -304,18 +304,18 @@ contract DualOriginGate is AbstractReactive {
             tsOriginB
         );
 
-        // The bundled library interface declares `requestCallbackV_1_0` as non-payable,
-        // but the deployed system contract charges the callback fee as `msg.value` at
-        // dispatch. Calling the typed interface therefore sends 0 and the request is
-        // emitted yet silently dropped. Pay the fee via a low-level call instead.
-        uint256 fee = uint256(callbackGasLimit) * callbackFeePerGas;
+        // The system contract charges the callback fee from THIS contract's balance via
+        // `pay()`, not through `msg.value` on the request. Sending value on
+        // `requestCallbackV_1_0` makes the system revert immediately, which rolls the
+        // whole reaction back and looks externally like the origin leg was never delivered.
+        // Keep enough balance here for `callbackFeePerGas * callbackGasLimit` per dispatch.
         bytes memory callData = abi.encodeWithSelector(
             ISystemContract.requestCallbackV_1_0.selector,
             ISystemContract.CallbackConfiguration_V_1_0({
                 chainId: destChain, recipient: destination, gasLimit: callbackGasLimit, payload: payload
             })
         );
-        (bool ok,) = address(SYSTEM).call{value: fee}(callData);
+        (bool ok,) = address(SYSTEM).call(callData);
         require(ok, "callback dispatch failed");
 
         emit CallbackRequested(key, positionId, destChain, destination, repayAmount);

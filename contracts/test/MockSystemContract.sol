@@ -90,7 +90,9 @@ contract MockSystemContract is ISubscriptionService, IPayable {
     uint256 public constant FEE_PER_GAS = 16_362_000_000;
 
     function requestCallbackV_1_0(CallbackConfiguration_V_1_0 memory config) external payable {
-        require(msg.value >= uint256(config.gasLimit) * FEE_PER_GAS, "callback fee not paid");
+        // The deployed system rejects value on the request and bills the fee
+        // against the caller's balance instead. Model that exactly.
+        require(msg.value == 0, "value not accepted");
         callbackRequests.push(CallbackRequest(config.chainId, config.recipient, config.gasLimit, config.payload));
     }
 
