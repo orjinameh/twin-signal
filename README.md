@@ -108,7 +108,7 @@ This is the failure mode working as designed: the pair did not agree inside the 
 
 **A wiring bug of ours blocked the next retries.** Each early 2026-12-05 retry deployed a `DualOriginGate` whose immutable destination was an older `RescueGate`, and that `RescueGate`'s `reactiveContract` pointed at a *different* gate. Callbacks authenticated against the wrong reactive contract and were rejected, so `AgreementReached` never became `RescueExecuted`. This was a deployment error, not a defect in the gate. A fresh `RescueGate` plus `setReactiveContract` to the new gate fixed it; loops 2 and 3 above are the result.
 
-**The relay is now the dominant loss.** On the 2026-12-05 gate `0xF89D…B5C0`, **9** `AgreementReached` produced **1** `RescueExecuted`. The other eight were requested on Lasna and lost to the relay/expiry race between dispatch and the destination, even with a 600 s window.
+**The relay is now the dominant loss, and it is external.** On the 2026-12-05 gate `0xF89D…B5C0`, **9** `AgreementReached` produced **1** `RescueExecuted`. All nine were paid (0.147 lREACT of 0.3 funded) and accepted by the system at a 1 M gas limit and a 630 s window. Base Sepolia shows 49 relayer transactions in that window and exactly one encoding this gate; the other eight never became a transaction at all. The loss is contiguous after the first success, so it is not a fee, gas, window or funding shortfall on our side — an under-funded dispatch would have reverted and emitted no `CallbackRequested`. See [`docs/RELAY_FORENSICS.md`](docs/RELAY_FORENSICS.md) for the per-request evidence.
 
 The retries are separate attempts, not the deployment of record. They are counted as loops 2 and 3 above; three loops are still not a rate.
 
@@ -117,16 +117,16 @@ The retries are separate attempts, not the deployment of record. They are counte
 | Question | Enforced by the contracts | Not guaranteed; assumed or external |
 |---|---|---|
 | Who can trigger a repay? | Only a callback from the Base proxy whose injected sender is the gate. A single origin, or a repeat from the same chain/emitter, cannot produce a callback. | That the Reactive platform and callback proxy behave honestly. They are trusted infrastructure, not part of the trust-minimised claim. |
-| How fresh must the pair be? | The two emitted timestamps must be within the configured window (5 s on the deployment of record); on that deployment each must be no more than 35 s old at the destination; future-dated reports are rejected. | That a relayer picks the request up before it expires. Agreement is not execution: on the 2026-12-05 gate `0xF89D…B5C0`, 9 `AgreementReached` produced 1 execution. That is not a success rate — the runs mixed live-delivery minutes with minutes after delivery stopped. |
+| How fresh must the pair be? | The two emitted timestamps must be within the configured window (5 s on the deployment of record); on that deployment each must be no more than 35 s old at the destination; future-dated reports are rejected. | That a relayer picks the request up before it expires. Agreement is not execution: on one 2026-12-05 gate, 9 `AgreementReached` produced 1 execution — all nine paid and accepted on Lasna, eight dropped by the external relay before broadcast. That is a loss count, not a success rate. |
 | How much can move? | `min(needed, allowance, 5 ETH per rescue, 20 ETH per day, debt)`, with a 60 s cooldown. Only the pre-funded allowance; never collateral. | That the allowance is small. The borrower sets it; a convincing false pair can spend up to the cap. The cap is the bound, not a proof of truth. |
 | Are the origins independent? | Different chain, different emitter, different event shape; the same origin cannot complete agreement. | **Origin independence is by provenance, not economics.** Both beacons share one deployer in this demo. A correlated stale feed can make both wrong together; agreement is not an oracle. |
-| Will it keep running? | The gate can re-register both filters; no admin key can move a position's collateral or repay beyond the pre-funded allowance. | **Platform liveness is external.** Subscription windows closed after 5–12 minutes on 2026-12-05 and about 37 minutes on 2026-12-03, and did not reopen. |
+| Will it keep running? | The gate can re-register both filters; no admin key can move a position's collateral or repay beyond the pre-funded allowance. | **Platform liveness is external.** The 2026-12-05 gates' subscriptions read `Active: true` at registration and `false` within about 5–12 minutes; the 2026-12-03 stack ran roughly 37 minutes. `restoreSubscriptions()` reported success without reopening them. |
 | What can the UI do? | Read public RPCs, render receipts, and label recorded or cached states. | That a screenshot is live. The evidence page renders a static JSON record shipped with the app; the dashboard labels any cached/recorded fallback. |
 
 ## Honest limits: what we refuse to claim
 
 - **A latency distribution or a success rate.** 1 s on all three recorded loops. `n = 3` is small; it shows the mechanism repeats, not how often it wins.
-- **Relay completion.** Agreement is not execution: 9 agreements produced 1 execution on one 2026-12-05 gate. The remaining loss is the relayer race, not the two-origin check.
+- **Relay completion.** Agreement is not execution: 9 agreements produced 1 execution on one 2026-12-05 gate. The remaining loss is the external relayer dropping already-paid requests before broadcast, not the two-origin check. Our fee, gas limit, 630 s window and funding are identical to the dispatch that executed.
 - **No hosted site.** The app runs locally against public testnet RPCs. There is no public URL, and the recorded run is what a judge re-reads.
 - **A minimal lending adapter.** This is one asset (`keccak("ETH")`), one position, a toy collateral/debt model, not a fork of Aave or Compound.
 - **Controlled emitters.** Both beacons are contracts this project deployed. The demo proves provenance independence, not economic independence.
@@ -141,7 +141,7 @@ Read-only: no wallet, no key, no `.env`, no Foundry. It reads public RPCs and pr
 node scripts/judge-60s-check.mjs
 ```
 
-It checks the deployment-of-record callback receipt, the policy that run used, the gate wiring, the three 2026-12-05 refusals, and both origin legs — 17 checks. If any fails it exits 1. Its closing line reports `n = 1` because it re-reads only the deployment of record; the other two loop receipts are linked above.
+It checks the deployment-of-record callback receipt, the policy that run used, the gate wiring, the three 2026-12-05 refusals, and both origin legs — 17 checks. If any fails it exits 1. Its closing line reports `n = 3`: three verified loops, 1 s each, and says explicitly that this proves the mechanism repeats rather than a rate.
 
 Prefer `cast`? The same calls are in [`docs/VERIFY.md`](docs/VERIFY.md), and every address and deploy transaction is in [`docs/ONCHAIN.md`](docs/ONCHAIN.md).
 
@@ -202,9 +202,19 @@ The mark (top right) is two rings joined by a line: two signals that must meet. 
 
 Track: **Every Second Counts**. All three recorded loops are measured end to end at 1 s. The deployment of record ships a 5 s window plus 30 s skew, making the timing budget explicit rather than implied.
 
-### Roadmap
+### Notation: `1/2` and `2/2` count origins, not rescues
 
-Not built: production oracle and liquidity sources with disclosed independence; a liveness watchdog that alerts on `Active: false` and can auto-fund the gate; a relay path with measured completion (one gate saw 9 agreements and 1 execution); an external audit; a mainnet deployment. The app already treats subscription liveness as a first-class state rather than assuming delivery.
+`1/2 — NO ACTION` means one of the two origins reported danger. `2/2 — RESCUED` means both did, inside the window, and the callback executed. They are a count of **agreeing sources**, never a count of loops or a success rate. The project has three recorded loops, listed in [`public/evidence/loops.json`](public/evidence/loops.json).
+
+### Roadmap: what is not built, and what the evidence says about each
+
+| Gap | What our own measurements show | What we would do next | Effort |
+|---|---|---|---|
+| **Relay completion** — agreements that never become a Base transaction | On gate `0xF89D…B5C0`, 9 `CallbackRequested` were **paid** (0.147 lREACT of 0.3 funded) and accepted by the system; 8 never became a Base transaction. The loss is contiguous after the first success, across three bursts. Fee, 1 M gas limit, the 630 s window and callback auth were **identical** to the one that executed, so our configuration is excluded as the cause: the external relayer dropped them before broadcast. | Confirm rate-limit/dedupe behaviour with the Reactive operator, then throttle to one request per gate deployment and space bursts. Chain data cannot see the relayer queue, so this needs operator input rather than a contract change. | Operator input; throttling testable in ~1 h |
+| **Sample size** — `n = 3`, not a distribution | The faucet-funded testnet wallet reached 0.049 lREACT and 0.0000875 ETH after six deploy cycles. That is why testing stopped; it is **not** why callbacks failed — every lost request had already been paid for, and an under-funded gate reverts the dispatch and emits no `CallbackRequested` at all. | Fund one gate for 30+ requests and run them inside a single 10-minute subscription window. | Funding + ~1 h |
+| **Origin independence** — provenance, not economics | Both beacons are deployed by one address. Agreement is not an oracle. | Two independent operators with different infrastructure, and one non-EVM-shaped source so the failure modes genuinely differ. | Days |
+| **Platform liveness** — subscription windows close | `Active: true` at registration, `false` within 5–12 minutes; `restoreSubscriptions()` reports success and does not reopen. | A watchdog that polls `rnk_getFilters` and re-registers before the window closes, plus a second gate deployed in parallel so one window can fail without stopping delivery. | ~1 day |
+| **Production readiness** | Testnet only, one asset, a minimal lending adapter, no audit, no hosted deployment. | An audit, a real lending integration, mainnet deployment, and a hosted read-only UI. | Weeks |
 
 ## Evidence and sources
 

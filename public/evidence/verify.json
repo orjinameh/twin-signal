@@ -161,7 +161,7 @@
     }
   ],
   "caveats": [
-    "n = 3 (small): three verified end-to-end loops, 1 s each (tsA = tsB on all three). This proves the mechanism, not a rate or distribution. The certified loop is on the 2026-12-03 deployment of record; the other two were mined on 2026-12-05 on a separate stack. More loops were not reliably obtainable — the platform deactivated the gate's Lasna subscriptions after about 5–37 minutes of service.",
+    "n = 3 (small): three verified end-to-end loops, 1 s each (tsA = tsB on all three). This proves the mechanism, not a rate or distribution. The certified loop is on the 2026-12-03 deployment of record; the other two were mined on 2026-12-05 on a separate stack. More loops were not reliably obtainable — each gate's Lasna subscriptions read `Active: true` at registration and `false` within about 5–12 minutes, and `restoreSubscriptions()` reported success without reopening them.",
     "The gate's two subscriptions are `Active: false` now. Check with `rnk_getFilters` before expecting a new rescue on the live stack. The recorded loops were mined while the subscriptions were live and stay valid regardless.",
     "Provenance independence, not economic independence: both emitters are contracts the same deployer owns. What is shown is different chain, different emitter, different failure mode.",
     "Latency is resolved to whole seconds, so below 1 s cannot be measured."

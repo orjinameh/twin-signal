@@ -7,7 +7,9 @@ Two minutes, three public RPCs, no wallet, no API key, no `.env`. Every command 
 anything.
 
 The same commands appear on the in-app evidence page at `/evidence` (with explorer links for every
-hash). Full address and transaction record: [`ONCHAIN.md`](ONCHAIN.md).
+hash). Full address and transaction record: [`ONCHAIN.md`](ONCHAIN.md). Why 9 agreements produced
+1 rescue on the cycle-6 gate, and why the relay — not our config — is the cause:
+[`RELAY_FORENSICS.md`](RELAY_FORENSICS.md).
 
 > **Which deployment.** Everything here targets the **current deployment (2026-12-03)**: the stack
 > that sent the callback request with zero value and produced the one end-to-end rescue. Earlier
@@ -216,8 +218,9 @@ receipt above, which is what a correct dispatch leaves behind.
 ## 6. Current subscription liveness (checked at the time of writing)
 
 The gate's two Lasna subscriptions are `Active: false` **now**. More loops were not obtainable,
-because after roughly 37 minutes of service the platform stopped delivering origin events to this
-gate. Check it before expecting a new rescue on the live stack:
+because each gate's subscriptions read `Active: true` at registration and `false` within about
+5–12 minutes on 2026-12-05 (an earlier 2026-12-03 stack ran roughly 37 minutes). Check it before
+expecting a new rescue on the live stack:
 
 ```bash
 curl -s $LASNA -H 'content-type: application/json' \
@@ -227,5 +230,5 @@ curl -s $LASNA -H 'content-type: application/json' \
 ```
 
 `restoreSubscriptions()` re-registers both filters but does not flip `Active` back. A fresh
-deployment buys about 37 minutes of service by the same policy. Every recorded loop above was mined
-while the subscription was live and remains valid regardless of the platform’s current state.
+deployment buys roughly 5–12 minutes of service by the same policy. Every recorded loop above was
+mined while the subscription was live and remains valid regardless of the platform's current state.
