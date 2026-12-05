@@ -3,6 +3,7 @@
 import type { OriginView } from "@/app/api/loop/route";
 import { shortAddr, shortHash } from "./helpers";
 import { chains, explorerTx, reactscanTx } from "@/lib/chains";
+import { DEFAULT_FRESHNESS_WINDOW_SECONDS } from "@/lib/freshness";
 
 /**
  * A24 Dual-Provenance Panel (flag NEXT_PUBLIC_AMPLIFY_PROVENANCE).
@@ -16,7 +17,7 @@ export function ProvenancePanel({ originA, originB, freshnessWindow, reactiveTx,
   reactiveTx: string | null;
   recorded?: boolean;
 }) {
-  const w = freshnessWindow ?? 3;
+  const w = freshnessWindow ?? DEFAULT_FRESHNESS_WINDOW_SECONDS;
   const both = originA.danger && originB.danger;
   const sameChain = originA.chainId === originB.chainId;
   const sameEmitter = Boolean(originA.emitter && originB.emitter && originA.emitter.toLowerCase() === originB.emitter.toLowerCase());

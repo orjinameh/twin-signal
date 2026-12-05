@@ -1,85 +1,215 @@
 # twin-signal
 
-**Problem:** borrowers get liquidated by short price wicks, while native contracts cannot self-trigger and keeper automation adds trust/infra that can be switched off.
-**Mechanism:** two independent origin chains must agree inside a freshness window before an authenticated Reactive callback may make a capped partial repay.
-**Precise claim:** one chain alone cannot trigger a repay; any repay is capped on-chain by per-rescue and daily caps and spends only a borrower-pre-funded rescue allowance.
+<img src="app/icon.svg" alt="twin-signal mark: two rings joined by a line" width="56" align="right">
 
-> Evidence in this repo: Foundry tests plus a labeled recorded replay. Public testnet tx hashes are shown only when env-configured deployments exist; otherwise the UI says recorded/not live and does not fabricate hashes.
+**Two independent chains must agree inside 5 s, or the gate refuses to repay a lending position.**
 
-## What is new
+A single danger report is recorded and refused — `1/2 · NO ACTION`. Nothing is repaid until a Base Sepolia price report and a Unichain Sepolia pool report agree inside the 5 s window. One chain, one emitter, one stale report cannot authorize a callback.
 
-Existing rescue bots are faster single-source watchers, keepers, or same-chain confirmation. twin-signal makes **two-origin agreement the authorization condition**: `DualOriginGate` on Reactive Lasna records the first danger report as `1/2 — NO ACTION` and requests a callback only when a **different chain and different emitter** report danger for the same `(asset, positionId)` inside the window.
+[![The evidence page: origin A, the Lasna agreement, and the Base callback for the certified loop](docs/screenshot-evidence.png)](docs/screenshot-evidence.png)
 
-- **Origin A:** `PriceBeacon.PriceUpdated` on Base Sepolia `84532` — oracle-style danger report.
-- **Origin B:** `PoolBeacon.PoolDanger` on Unichain Sepolia `1301` — AMM-spot danger report.
-- **Destination:** `RescueGate` on Base Sepolia verifies callback proxy + injected RVM sender + both timestamps, then calls `PositionVault.repayFromRescue` with `amount = min(neededToReachTargetHF, cap)`.
+**Three recorded loops:** each callback executed **1 s** after the later origin. The deployment of record is [`0x2139…7058a`](https://sepolia.basescan.org/tx/0x2139553964fd8930bc80aeed7c72044068ee99be4eaecca2f22a4abfd7a7058a) on Base Sepolia block **66861014**, health factor **0.5 → 1.2**, 1 s of a 35 s budget; two further loops on 2026-12-05 executed in the same 1 s. **n = 3** is small: this proves the mechanism repeats, not a rate. Verify the deployment of record with one command below; no wallet or key.
 
-## Freshness window: why 3s and what happens on a miss
+## The problem: one report is enough to lose a position
 
-The window is tunable. The default `3s` is one Base Sepolia block (~2s) plus a small relay margin; the second origin is configured on a faster chain. It is not the only safety check: Lasna requires `|tsA − tsB| ≤ window`, and the destination re-checks both timestamps against Base time.
+A thread in r/defi describes positions [liquidated by a wick that reverses minutes later](https://reddit.com/r/defi/comments/1wg0cda/whats_one_thing_youd_change_about_defi_lending). Another reports users who ["repaid... still got liquidated"](https://reddit.com/r/defi/comments/1vjk26p/87_of_wallets_that_tried_to_save_their_position) because the rescue arrived late or too small. An on-chain study of the largest wallets found that [8 of 11 did nothing](https://reddit.com/r/defi/comments/1vg6zq2/i_pulled_the_onchain_data_on_the_biggest_wallets) as their position fell.
 
-If the window is missed, the system **fails closed**: no callback, no repay, UI reads `STALE`, and only a new fresh pair can retry after cooldown.
+The rescue path itself is broken in three places:
 
-## Independence and residual risk
+- **A contract cannot schedule its own next call.** The accepted Solidity answer is that it [takes two transactions](https://ethereum.stackexchange.com/questions/47070/can-i-make-wait-n-seconds-statement-in-solidity-function), so protection needs an external trigger.
+- **Keeper automation adds a dependency that can disappear.** When Gelato's Web3 Functions shut down, ["Every task... stopped"](https://dev.to/thymelabs/gelato-web3-functions-shut-down-heres-how-to-port-yours-14i0).
+- **A single feed is enough authority.** AegisDeleverage, Lien and Liquidation Guardian already ship automated partial deleveraging on one trigger. Second Witness gates a *borrow* on a second witness; Firebreak *halts* on a mismatch. None makes two-origin agreement the condition for a *repay*.
 
-In this demo both emitters are controlled testnet contracts, so they can share economic risk. What is proven is **provenance independence**: different chain, different emitter, different failure mode. It is not proof of uncorrelated production oracle data. A production version should use independent oracle/liquidity sources and disclose any shared infrastructure.
+The remaining risk is concrete: one noisy or manipulated report can spend a borrower's rescue allowance before a human can react. A second origin costs up to 5 s of waiting. All three recorded loops used 1 s. A single source is faster but has no second opinion; this gate prefers a refusal.
 
-## Trust model
+## How it works: two origins or no repay
 
-| component | who controls it | what it can do | what it cannot do |
-|---|---|---|---|
-| Borrower / position owner | wallet that opened the position | open position; pre-fund capped rescue allowance | force a callback or bypass two-origin agreement |
-| Origin A `PriceBeacon` | controlled testnet deployer in demo | emit oracle-style danger report on Base Sepolia | move funds or trigger repay alone |
-| Origin B `PoolBeacon` | controlled testnet deployer in demo | emit AMM-spot danger report on Unichain Sepolia | move funds or trigger repay alone |
-| `DualOriginGate` on Lasna | Reactive subscriptions + contract logic | request one callback after two fresh independent danger reports | hold user funds or spend allowance directly |
-| `RescueGate` on Base Sepolia | authenticated callback delivery | capped partial repay after proxy/RVM/freshness/cooldown/cap checks | pull collateral, exceed caps, accept UI calls |
-| Reactive Network + callback proxy | Reactive protocol infrastructure | deliver origin events and callback | forge destination auth; proxy + RVM sender are checked |
-| This UI | public RPC reads | show state, receipts, labeled replay | authorize rescue or fabricate callbacks |
+```mermaid
+sequenceDiagram
+    participant A as PriceBeacon · Base Sepolia
+    participant G as DualOriginGate · Lasna
+    participant B as PoolBeacon · Unichain Sepolia
+    participant R as RescueGate · Base Sepolia
+    A->>G: PriceUpdated (danger, tsA)
+    Note over G: 1/2 — record only. No callback.
+    B->>G: PoolDanger (danger, tsB)
+    alt different chain + different emitter + |tsA − tsB| ≤ 5 s
+        G->>R: requestCallbackV_1_0 (zero value)
+        R->>R: proxy + sender + freshness + cooldown + caps
+        R-->>G: RescueExecuted (amount, HF before/after)
+    else same origin, stale, or only one report
+        Note over G: SingleOriginIgnored. Slot reset. Fail closed.
+    end
+```
 
-## Hard questions
+The gate is not a listener that forwards events. It keeps correlation state and makes the authorization decision:
 
-- **Relay stalls?** Fail closed. No fresh agreement inside the window means no callback; stale delivery is rejected on-chain.
-- **Both origins wrong simultaneously?** Possible in any multi-source design. Demo emitters are controlled; production needs independent sources. Caps, cooldown, daily limit, and allowance bound the damage.
-- **Who pays gas?** The reactive contract must be funded with lREACT and not be in debt; the borrower pre-funds the rescue allowance repaid on Base. The UI never auto-refills.
-- **Why partial repay?** It spends only `min(neededToReachTargetHF, cap)` — enough to restore target health factor, not a blank check.
+1. **First danger report.** `OriginRecorded` plus `SingleOriginIgnored`; count `1/2`. No callback, no repay.
+2. **Second report.** It must come from a **different chain and a different emitter** for the same `(asset, positionId)`, and `|tsA − tsB| ≤ 5`. A repeat from the same chain or emitter refreshes the slot and is still refused. A missed window deletes the slot and starts over.
+3. **Agreement.** `AgreementReached` computes `amount = min(neededToReachTargetHF, repayCap)` and calls `requestCallbackV_1_0` with **zero value**. The system bills `pay()` from the gate's own lREACT balance.
+4. **Destination checks.** `RescueGate` requires `msg.sender == 0x476F…3585` (the Base callback proxy) and the injected sender to be `0x583d…aeCb` (this gate). It re-checks both timestamps against Base time, the 5 s pair window, a 30 s clock-skew tolerance, a 60 s cooldown, the 5 ETH per-rescue cap, the 20 ETH daily cap, the pre-funded allowance, and the debt.
+5. **Capped repay.** Only `min(needed, allowance, cap, debt)` moves. Collateral is never pulled; there is no unlimited approval and no keeper key.
 
-## Run
+The live policy is readable from chain: `freshnessWindow() = 5`, `clockSkew() = 30`, `cooldown() = 60`, `repayCap() = 5e18`, `dailyCap() = 2e19`.
+
+### Why 5 s, and why not wider
+
+The window bounds the **agreement** between the two emitted timestamps, not the whole relay path. Concurrent sends carried origin timestamps **0–2 s** apart; a sequential send **9 s** apart fell outside it. 5 s covers that spread and still refuses a pair that was not concurrent. A 10 s window would admit two emits run back to back through a slow RPC, which weakens the property the gate exists to enforce. The destination adds 30 s of clock-skew tolerance, so the maximum callback age is **5 + 30 = 35 s**. All three loops executed 1 s after their origins; the deployment of record used 1 s of that budget. The two 2026-12-05 retries were deployed with 120 s and 600 s windows to take the pairing race out of the delivery test; both pairs still carried the same source second (0 s delta), so the agreement actually observed is well inside 5 s. The wider settings are test scaffolding, not the recommended policy. The window is owner-tunable and readable on-chain.
+
+## Three recorded loops
+
+“Certified” means every leg below is a mined transaction re-read from its receipt. No value is estimated. The deployment of record is shown leg by leg; the two 2026-12-05 loops are linked by their `RescueExecuted` receipts.
+
+| Leg | Chain | Transaction | Block | Block ts |
+|---|---|---|---|---|
+| Origin A · `PriceUpdated` | Base Sepolia 84532 | [`0x0cb05b7a…9cf177`](https://sepolia.basescan.org/tx/0x0cb05b7a3001e6d8115a03973b6feeb466ba212f1eca63a87ce53d156f9cf177) | 66861009 | 1796294070 |
+| Origin B · `PoolDanger` | Unichain Sepolia 1301 | [`0x783172f2…6a72c9`](https://sepolia.uniscan.xyz/tx/0x783172f21d30b1f86855cfa965abf6db5bb42ffe07a3b0bff899259d746a72c9) | 69441642 | 1796294070 |
+| Reaction · `AgreementReached` + `CallbackRequested` | Reactive Lasna 5318007 | [`0xfac76383…5fb59f`](https://lasna.reactscan.net/tx/0xfac76383351c5fca18df04d812e1ebad660bedd97f1019f9e7012ccc445fb59f) | 9847755 | 1796294069 |
+| Callback · `RescueExecuted` | Base Sepolia 84532 | [`0x21395539…7a7058a`](https://sepolia.basescan.org/tx/0x2139553964fd8930bc80aeed7c72044068ee99be4eaecca2f22a4abfd7a7058a) | 66861014 | 1796294071 |
+
+The `RescueExecuted` log in block 66861014 decodes as follows:
+
+| Field | Value |
+|---|---|
+| amount | `2333333333333334` wei = `min(needed 0.002333333333333334, allowance 0.0024, cap 5)` |
+| health factor | `0.5` before → `1.2` after (target `1.2`) |
+| timestamps | `tsA = tsB = 1796294070`, `executedAt = 1796294071` |
+| reactive sender | `0x583d90e058f5947506E57e629457c29df207aeCb` |
+
+**Latency** is `executedAt − max(tsA, tsB) = 1 s` of the deployment's 35 s budget. The same subtraction gives 1 s on the other two loops, and all three pairs carry the same source second. The two origins landed in the same source second; the reaction block's own timestamp is 1 s behind them, because freshness is judged on the timestamps the origins emit, not on arrival time. Timestamps are whole seconds, so 1 s is the measurement floor here.
+
+**The callback was not sent by this project's wallet.** On all three loops the receipt's `from` is `0xF9F6…14B0`, a third-party relayer; `to` is the Base callback proxy `0x476F44b11F5C942c58f4c8E3d0300E5710743585`. For the deployment of record, gas used was 199,152 of the 1,000,000 limit. The proxy and the injected sender are exactly what `RescueGate` authenticates.
+
+### All three receipts
+
+| Loop | `RescueExecuted` | Base block | Health factor | Amount (wei) | Latency |
+|---|---|---|---|---|---|
+| 1 · deployment of record, 2026-12-03 | [`0x2139…7058a`](https://sepolia.basescan.org/tx/0x2139553964fd8930bc80aeed7c72044068ee99be4eaecca2f22a4abfd7a7058a) | 66861014 | 0.5 → 1.2 | 2333333333333334 | 1 s |
+| 2 · 2026-12-05 | [`0x81473d…331a14`](https://sepolia.basescan.org/tx/0x81473d9cafb01e5af4b2efa0ba71ff575cf81daa852fb7564aa8298375331a14) | 67740242 | 0.666 → 1.2 | 1333333333333334 | 1 s |
+| 3 · 2026-12-05 | [`0x796b9e…0ea41f`](https://sepolia.basescan.org/tx/0x796b9e97897abb3ed70dd633f317984da4d3f25ba49d01c418017207c60ea41f) | 67742980 | 0.666 → 1.2 | 1333333333333334 | 1 s |
+
+Loops 2 and 3 ran on separate stacks deployed on 2026-12-05 (`0xB3FD…34E3` and `0xF89D…B5C0`); loop 1 is the deployment of record. Three loops at 1 s are a repeat, not a distribution and not a success rate.
+
+## What we saw on a live platform
+
+On 2026-12-05 the first retry redeployed the same stack (`DualOriginGate` `0xCBa2…1191`, `RescueGate` `0x34fd…F3Da`, `PositionVault` `0x9100…477D`) to test how long a fresh gate is served. It produced **0** loops. Later retries also produced 0, for a second reason that was ours. The causes are now identified; one was ours and is fixed.
+
+**A fresh gate is served, then stopped.** Both Lasna filters read `Active: true` at registration and were served for about **12 minutes** before both flipped to `Active: false`. Across the 2026-12-05 fresh gates the service window was **5–12 minutes**. The deployment-of-record gate had a longer window (about 37 min). The cutoff is on the platform side and is not something the contracts control.
+
+**Three real origin legs reached the gate, and it refused all three.** Origin timestamps were 10 s apart (`tsA 1796467512`, `tsB 1796467502`, then `1796467522`), against the shipped 5 s window. Each produced `SingleOriginIgnored`, and none produced `AgreementReached`, `CallbackRequested` or `RescueExecuted`:
+
+| Lasna tx | what happened |
+|---|---|
+| [`0x3d696879…e8ceb`](https://lasna.reactscan.net/tx/0x3d69687916cfbc92a35f1d75cafe5522774e8c7beded5733ca648655762e8ceb) | origin B (`ts` 1796467502) recorded as the first leg |
+| [`0xced2f762…a8e0b`](https://lasna.reactscan.net/tx/0xced2f762120cc77d04f287569fc0589945eda85a47e1eb40908c0fe78c6a8e0b) | origin A (`ts` 1796467512) arrived 10 s after B — refused |
+| [`0x340e0543…44e2d9`](https://lasna.reactscan.net/tx/0x340e054358786e118cba1b4b20f094c36848716ef025a75c1cf7b29a244e2ed9) | origin B (`ts` 1796467522) arrived 10 s after A — refused |
+
+This is the failure mode working as designed: the pair did not agree inside the window, so the gate declined to spend the borrower's allowance. Those two legs were 10 s apart, and the gate compares the timestamps inside the origin events, not arrival time.
+
+**A wiring bug of ours blocked the next retries.** Each early 2026-12-05 retry deployed a `DualOriginGate` whose immutable destination was an older `RescueGate`, and that `RescueGate`'s `reactiveContract` pointed at a *different* gate. Callbacks authenticated against the wrong reactive contract and were rejected, so `AgreementReached` never became `RescueExecuted`. This was a deployment error, not a defect in the gate. A fresh `RescueGate` plus `setReactiveContract` to the new gate fixed it; loops 2 and 3 above are the result.
+
+**The relay is now the dominant loss.** On the 2026-12-05 gate `0xF89D…B5C0`, **9** `AgreementReached` produced **1** `RescueExecuted`. The other eight were requested on Lasna and lost to the relay/expiry race between dispatch and the destination, even with a 600 s window.
+
+The retries are separate attempts, not the deployment of record. They are counted as loops 2 and 3 above; three loops are still not a rate.
+
+## Trust model: what the gate guarantees, and what it does not
+
+| Question | Enforced by the contracts | Not guaranteed; assumed or external |
+|---|---|---|
+| Who can trigger a repay? | Only a callback from the Base proxy whose injected sender is the gate. A single origin, or a repeat from the same chain/emitter, cannot produce a callback. | That the Reactive platform and callback proxy behave honestly. They are trusted infrastructure, not part of the trust-minimised claim. |
+| How fresh must the pair be? | The two emitted timestamps must be within the configured window (5 s on the deployment of record); on that deployment each must be no more than 35 s old at the destination; future-dated reports are rejected. | That a relayer picks the request up before it expires. Agreement is not execution: on the 2026-12-05 gate `0xF89D…B5C0`, 9 `AgreementReached` produced 1 execution. That is not a success rate — the runs mixed live-delivery minutes with minutes after delivery stopped. |
+| How much can move? | `min(needed, allowance, 5 ETH per rescue, 20 ETH per day, debt)`, with a 60 s cooldown. Only the pre-funded allowance; never collateral. | That the allowance is small. The borrower sets it; a convincing false pair can spend up to the cap. The cap is the bound, not a proof of truth. |
+| Are the origins independent? | Different chain, different emitter, different event shape; the same origin cannot complete agreement. | **Origin independence is by provenance, not economics.** Both beacons share one deployer in this demo. A correlated stale feed can make both wrong together; agreement is not an oracle. |
+| Will it keep running? | The gate can re-register both filters; no admin key can move a position's collateral or repay beyond the pre-funded allowance. | **Platform liveness is external.** Subscription windows closed after 5–12 minutes on 2026-12-05 and about 37 minutes on 2026-12-03, and did not reopen. |
+| What can the UI do? | Read public RPCs, render receipts, and label recorded or cached states. | That a screenshot is live. The evidence page renders a static JSON record shipped with the app; the dashboard labels any cached/recorded fallback. |
+
+## Honest limits: what we refuse to claim
+
+- **A latency distribution or a success rate.** 1 s on all three recorded loops. `n = 3` is small; it shows the mechanism repeats, not how often it wins.
+- **Relay completion.** Agreement is not execution: 9 agreements produced 1 execution on one 2026-12-05 gate. The remaining loss is the relayer race, not the two-origin check.
+- **No hosted site.** The app runs locally against public testnet RPCs. There is no public URL, and the recorded run is what a judge re-reads.
+- **A minimal lending adapter.** This is one asset (`keccak("ETH")`), one position, a toy collateral/debt model, not a fork of Aave or Compound.
+- **Controlled emitters.** Both beacons are contracts this project deployed. The demo proves provenance independence, not economic independence.
+- **Testnet only.** Base Sepolia, Unichain Sepolia and Reactive Lasna. No mainnet, no real funds, no audit.
+- **Sub-second latency is not measurable here.** Timestamps are whole seconds.
+
+## Verify it yourself in one command
+
+Read-only: no wallet, no key, no `.env`, no Foundry. It reads public RPCs and prints a PASS/FAIL line per check.
+
+```bash
+node scripts/judge-60s-check.mjs
+```
+
+It checks the deployment-of-record callback receipt, the policy that run used, the gate wiring, the three 2026-12-05 refusals, and both origin legs — 17 checks. If any fails it exits 1. Its closing line reports `n = 1` because it re-reads only the deployment of record; the other two loop receipts are linked above.
+
+Prefer `cast`? The same calls are in [`docs/VERIFY.md`](docs/VERIFY.md), and every address and deploy transaction is in [`docs/ONCHAIN.md`](docs/ONCHAIN.md).
+
+## Run it locally
 
 ```bash
 npm install
-forge install Reactive-Network/reactive-lib-omni --no-commit   # vendored in lib/; safe to re-run
-forge build && forge test
-npm run dev      # http://localhost:3000
-npm run build && npm run lint && npm run typecheck
+forge build && forge test        # 57 passed, 0 failed at the last recorded run
+cp .env.example .env.local       # public testnet addresses; no key needed for reads
+npm run dev                      # http://localhost:3000
 ```
 
-No DB. No env is required for the labeled recorded replay. Set `.env.local` / shell env from `.env.example` for live reads. Never commit real keys.
+Open **`/`** for the two-origin meter (`1/2` vs `2/2`), health factor, caps, hashes, and measured latency. **`/evidence`** is the walletless record of all three verified loops and the 2026-12-05 refusals. **`/replay`** is a deterministic single-origin → dual-origin replay, labeled recorded. **`/setup`** lists every address and the honest scope.
 
-### Live testnet deployment (already running)
+[![The dashboard reading the certified loop: both origins in DANGER, 2/2 RESCUED, health factor 0.5 → 1.2, and the measured 1000 ms latency](docs/dashboard.png)](docs/dashboard.png)
 
-This repo ships with a real, funded testnet deployment — see **[`docs/ONCHAIN.md`](docs/ONCHAIN.md)** for every
-deploy tx, faucet tx, the full loop's hashes and the measured latency. Set the five addresses from `.env.example`
-(the reference values are already filled in) and `npm run dev` reads the live chain state.
+No database is required. `.env.example` ships the current public addresses. Live writes are off by default (`DEMO_TRIGGER_ENABLED=0`); `npm run build`, `npm run lint`, and `npm run typecheck` are the other checks.
 
-### Redeploying to a fresh testnet
+Because the platform's subscription window for the gate is closed, a new wick does not currently produce a rescue. The dashboard and `/evidence` read the recorded block anchors, so the three recorded loops still render. That is a delivery limitation, not a fabricated state.
 
-```bash
-forge script script/DeployBase.s.sol     --rpc-url $BASE_SEPOLIA_RPC_URL --broadcast --private-key $DEPLOYER_KEY
-forge script script/DeployUnichain.s.sol --rpc-url $UNICHAIN_SEPOLIA_RPC_URL --broadcast --private-key $DEPLOYER_KEY \
-  --priority-gas-price 0.000001gwei --gas-estimate-multiplier 130    # Unichain gas is tight; send a low priority fee
-PRICE_BEACON_ADDRESS=.. POOL_BEACON_ADDRESS=.. RESCUE_GATE_ADDRESS=.. \
-  forge script script/DeployReactive.s.sol --rpc-url $LASNA_RPC_URL --broadcast --private-key $REACTIVE_KEY
-# then: cast send $RESCUE_GATE "setReactiveContract(address)" $REACTIVE_CONTRACT_ADDRESS --rpc-url $BASE_SEPOLIA_RPC_URL ...
-# fund the reactive contract with lREACT; open a position + fund rescue; run script/TriggerWick.s.sol (A on Base, B on Unichain)
+## Design notes
+
+### Architecture
+
+```mermaid
+flowchart LR
+    A["PriceBeacon<br/>Base Sepolia 84532"] -->|PriceUpdated| G["DualOriginGate<br/>Reactive Lasna 5318007"]
+    B["PoolBeacon<br/>Unichain Sepolia 1301"] -->|PoolDanger| G
+    G -->|"1/2 — no action"| X["Refused"]
+    G -->|"2/2 inside 5 s"| P["Callback proxy<br/>0x476F…3585"]
+    P --> R["RescueGate<br/>Base Sepolia"]
+    R --> V["PositionVault<br/>Base Sepolia"]
+    V -->|"min(needed, allowance, cap)"| D["Debt reduced<br/>HF 0.5 → 1.2"]
 ```
 
-If only `DEPLOYER_KEY` is set locally, use it as the testnet signer for the other roles in your shell (`REACTIVE_KEY="$DEPLOYER_KEY"`, `DEMO_PRIVATE_KEY="$DEPLOYER_KEY"`) without printing it.
+| Contract | Chain | Address |
+|---|---|---|
+| `PriceBeacon` (origin A) | Base Sepolia 84532 | `0x401a136E339e44Bc9c888EccD5213785d9927645` |
+| `PoolBeacon` (origin B) | Unichain Sepolia 1301 | `0xE130317d7596166a10C21BECb6ffBE0C62BC8E83` |
+| `PositionVault` | Base Sepolia 84532 | `0x26c88042E636a399DC3569dcf8aa34D8Fba36d8E` |
+| `RescueGate` (destination) | Base Sepolia 84532 | `0x858c55308dF15eDf960faAe5dE25Fd5C76418616` |
+| `DualOriginGate` (reactive) | Reactive Lasna 5318007 | `0x583d90e058f5947506E57e629457c29df207aeCb` |
 
-**lREACT faucet:** send Sepolia ETH to the faucet — `0x2afaFD298b23b62760711756088F75B7409f5967` on Base Sepolia
-or `0x9b9BB25f1A81078C544C829c5EB7822d747Cf434` on Ethereum Sepolia. The rate is **100 lREACT per 1 ETH**, max
-5 ETH per tx, **no minimum** (a 0.005 ETH send works and converts to 0.5 lREACT). A value-transfer is enough; a
-selector call via `request(address)` also works.
+**Stack:** Solidity 0.8.29 with Foundry, `reactive-lib-omni` vendored in `lib/`, Reactive Lasna for the gate, Base Sepolia and Unichain Sepolia for origins and destination, and Next.js 16 + TypeScript + viem for the UI with no database. Sources: [`contracts/DualOriginGate.sol`](contracts/DualOriginGate.sol), [`contracts/RescueGate.sol`](contracts/RescueGate.sol), [`contracts/PositionVault.sol`](contracts/PositionVault.sol); tests in [`test/`](test).
 
-## Honest limits
+### Original logo
 
-Controlled emitters; minimal lending adapter; testnet only; no mainnet; no production oracle independence; no auto-refill; no unlimited approval. Cached/recorded UI states are labeled and never presented as live.
+The mark (top right) is two rings joined by a line: two signals that must meet. It is drawn as SVG in [`app/icon.svg`](app/icon.svg) and reused by [`components/Logo.tsx`](components/Logo.tsx), so it scales with no image assets.
+
+### How it meets the judging criteria
+
+| Criterion | Where it is answered |
+|---|---|
+| **Execution** — reactive transactions and callbacks on-chain | Reaction `0xfac76383…5fb59f` on Lasna and callback `0x21395539…7a7058a` on Base, plus two more executed callbacks on 2026-12-05 (`0x81473d…331a14`, `0x796b9e…0ea41f`); the deployment of record is re-read by `node scripts/judge-60s-check.mjs`. |
+| **Integration** — the reactive contract does real work | The gate holds per-`(asset, positionId)` correlation state, subscribes natively to two chains, refuses one origin, and calls `requestCallbackV_1_0` itself. The 2026-12-05 refusals show the state machine running live; the two later loops show the same code executing once its destination was wired correctly. |
+| **Usefulness** — a problem real users have | The cited borrower complaints; the refusal and the allowance cap are the two protections a single-source bot cannot express. |
+| **Craft** — code, demo, documentation | 57 Foundry tests, a one-command walletless check, three recorded loops across three chains, [`docs/VERIFY.md`](docs/VERIFY.md), and a deterministic replay. |
+
+Track: **Every Second Counts**. All three recorded loops are measured end to end at 1 s. The deployment of record ships a 5 s window plus 30 s skew, making the timing budget explicit rather than implied.
+
+### Roadmap
+
+Not built: production oracle and liquidity sources with disclosed independence; a liveness watchdog that alerts on `Active: false` and can auto-fund the gate; a relay path with measured completion (one gate saw 9 agreements and 1 execution); an external audit; a mainnet deployment. The app already treats subscription liveness as a first-class state rather than assuming delivery.
+
+## Evidence and sources
+
+- Problem evidence: [r/defi wick thread](https://reddit.com/r/defi/comments/1wg0cda/whats_one_thing_youd_change_about_defi_lending) · [wallets that did nothing](https://reddit.com/r/defi/comments/1vg6zq2/i_pulled_the_onchain_data_on_the_biggest_wallets) · [tried to save, liquidated](https://reddit.com/r/defi/comments/1vjk26p/87_of_wallets_that_tried_to_save_their_position) · [Solidity scheduling](https://ethereum.stackexchange.com/questions/47070/can-i-make-wait-n-seconds-statement-in-solidity-function) · [Gelato shutdown](https://dev.to/thymelabs/gelato-web3-functions-shut-down-heres-how-to-port-yours-14i0)
+- Prior art credited: [AegisDeleverage](https://dorahacks.io/build/51313) · [Lien](https://dorahacks.io/build/51332) · [Liquidation Guardian](https://github.com/alchemist199/liquidation-guardian) · [Second Witness](https://dorahacks.io/build/51666) · [Firebreak](https://dorahacks.io/build/51294)
+- Reactive references: [origins and destinations](https://dev.reactive.network/origins-and-destinations) · [debugging callbacks](https://dev.reactive.network/debugging)
+
+MIT licensed. See [`LICENSE`](LICENSE).

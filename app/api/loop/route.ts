@@ -15,6 +15,7 @@ import {
   UNICHAIN_SEPOLIA_CHAIN_ID,
   DEMO_ASSET,
 } from "@/lib/chains";
+import { DEFAULT_FRESHNESS_WINDOW_SECONDS } from "@/lib/freshness";
 import replayFixture from "@/app/data/replay-fixture.json";
 
 
@@ -246,7 +247,8 @@ function pickLegAtTs<T extends { args: Record<string, unknown> }>(logs: T[], ts:
   return logs.find((l) => Number(l.args.timestamp) === want);
 }
 
-const DEFAULT_WINDOW_SECONDS = Number(process.env.NEXT_PUBLIC_FRESHNESS_WINDOW ?? 3);
+// Env override mirrors .env.example NEXT_PUBLIC_FRESHNESS_WINDOW; fallback is the shipped 5 s.
+const DEFAULT_WINDOW_SECONDS = Number(process.env.NEXT_PUBLIC_FRESHNESS_WINDOW ?? DEFAULT_FRESHNESS_WINDOW_SECONDS);
 
 /** Optional recorded-run block anchors (see docs/ONCHAIN.md); keeps a demo discoverable. */
 function anchorBlocks(...names: string[]): number[] {

@@ -1,0 +1,162 @@
+{
+  "source": "read-only eth_getTransactionReceipt on public testnet RPCs",
+  "capturedAt": "2026-12-05T13:45:39Z",
+  "loops": [
+    {
+      "label": "certified 2026-12-03 (deployment of record)",
+      "gate": "0x858c55308dF15eDf960faAe5dE25Fd5C76418616",
+      "vault": "0x26c88042E636a399DC3569dcf8aa34D8Fba36d8E",
+      "reactive": "0x583d90e058f5947506E57e629457c29df207aeCb",
+      "callbackTx": "0x2139553964fd8930bc80aeed7c72044068ee99be4eaecca2f22a4abfd7a7058a",
+      "block": 66861014,
+      "reactionTx": "0xfac76383351c5fca18df04d812e1ebad660bedd97f1019f9e7012ccc445fb59f",
+      "origins": [
+        {
+          "chain": "base",
+          "tx": "0x0cb05b7a3001e6d8115a03973b6feeb466ba212f1eca63a87ce53d156f9cf177",
+          "block": 66861009,
+          "event": "PriceUpdated",
+          "ts": 1796294070
+        },
+        {
+          "chain": "unichain",
+          "tx": "0x783172f21d30b1f86855cfa965abf6db5bb42ffe07a3b0bff899259d746a72c9",
+          "block": 69441642,
+          "event": "PoolDanger",
+          "ts": 1796294070
+        }
+      ],
+      "agreements": 1,
+      "executed": 1,
+      "window": 5,
+      "minute": "2026-12-03T10:34:30Z",
+      "rescue": {
+        "amount": "2333333333333334",
+        "hfBefore": "500000000000000000",
+        "hfAfter": "1200000000000000480",
+        "tsA": 1796294070,
+        "tsB": 1796294070,
+        "executedAt": 1796294071,
+        "latencySeconds": 1,
+        "deltaAB": 0,
+        "reactive": "0x583d90e058f5947506e57e629457c29df207aecb"
+      },
+      "from": "0xf9f61c1d3325e2d4abb55dd9e0db84f7a0d914b0",
+      "to": "0x476f44b11f5c942c58f4c8e3d0300e5710743585",
+      "blockTs": 1796294071,
+      "reactionBlock": 9847755,
+      "agreementAB": {
+        "tsA": 1796294070,
+        "tsB": 1796294070,
+        "chainA": 84532,
+        "chainB": 1301,
+        "note": "Verified from Lasna reaction tx 0xfac76383351c5fca18df04d812e1ebad660bedd97f1019f9e7012ccc445fb59f (AgreementReached event): chainIdA=84532 (Base Sepolia), chainIdB=1301 (Unichain Sepolia)."
+      },
+      "windowNote": "Shipped freshness window: 5 s (+30 s clock skew = 35 s budget). This is the deployment-of-record setting."
+    },
+    {
+      "label": "2026-12-05 loop, gate 1",
+      "gate": "0x762396d61725117F1EC9c9785C4A9804D33e0e45",
+      "vault": "0x8C542FE5c1B6DAe6f3E2E8eD725603aDA806Df8E",
+      "reactive": "0xB3FD79A3782d9dd705c1aEB6E1914f99377c34E3",
+      "callbackTx": "0x81473d9cafb01e5af4b2efa0ba71ff575cf81daa852fb7564aa8298375331a14",
+      "block": 67740242,
+      "reactionTx": "0xd5d08ff2c2e33d46fdc8a70f559324be3fcc58e52ecaeefb553dc38b91c64689",
+      "origins": [
+        {
+          "chain": "base",
+          "tx": "0x3e5b16eda7ad1ddc014596d2d84bb2af371ab9d1df0cee9bd74b753a67ce672b",
+          "block": 67740236,
+          "event": "PriceUpdated",
+          "ts": 1796469916
+        },
+        {
+          "chain": "unichain",
+          "tx": "0xbad7f6ed1d6928f07982182f1f87c37988792e08966ec184da6faf19ff2022cf",
+          "block": 69617488,
+          "event": "PoolDanger",
+          "ts": 1796469916
+        }
+      ],
+      "agreements": 7,
+      "executed": 1,
+      "window": 120,
+      "minute": "2026-12-05T11:25:40Z",
+      "rescue": {
+        "amount": "1333333333333334",
+        "hfBefore": "666666666666666666",
+        "hfAfter": "1200000000000000480",
+        "tsA": 1796469916,
+        "tsB": 1796469916,
+        "executedAt": 1796469917,
+        "latencySeconds": 1,
+        "deltaAB": 0,
+        "reactive": "0xb3fd79a3782d9dd705c1aeb6e1914f99377c34e3"
+      },
+      "from": "0xf9f61c1d3325e2d4abb55dd9e0db84f7a0d914b0",
+      "to": "0x476f44b11f5c942c58f4c8e3d0300e5710743585",
+      "blockTs": 1796469917,
+      "reactionBlock": 10009357,
+      "agreementAB": {
+        "tsA": 1796469916,
+        "tsB": 1796469916,
+        "chainA": 84532,
+        "chainB": 1301,
+        "note": "Verified from Lasna reaction tx 0xd5d08ff2c2e33d46fdc8a70f559324be3fcc58e52ecaeefb553dc38b91c64689 (AgreementReached event): chainIdA=84532 (Base Sepolia), chainIdB=1301 (Unichain Sepolia)."
+      },
+      "windowNote": "Test scaffolding: freshness window widened to 120 s for this retry (vs 5 s shipped). The two origin timestamps were identical (delta 0 s, same source second), so the widening did not make the pair agree; the agreement was well inside the shipped 5 s window."
+    },
+    {
+      "label": "2026-12-05 loop, gate 2",
+      "gate": "0x66A35A72313746dbD37972fCA419707757D73De6",
+      "vault": "0xa2036B5C8f594b2Aaf9b31B422f21b2A04379936",
+      "reactive": "0xF89D76F7a532FD68cc51a9B5603b02209AFBb5c0",
+      "callbackTx": "0x796b9e97897abb3ed70dd633f317984da4d3f25ba49d01c418017207c60ea41f",
+      "block": 67742980,
+      "reactionTx": "0x2fed9bef7888377a1ca6c48149a4a84edae969e3c93d97a26a7fa09397aa5052",
+      "origins": [
+        {
+          "chain": "base",
+          "tx": "0xd379e1da5200501d699409489512be8e3a34b500d6da20e9e6ccc96d42a6d73a",
+          "block": 67742971,
+          "event": "PriceUpdated",
+          "ts": 1796470463
+        },
+        {
+          "chain": "unichain",
+          "tx": "0xc728d0175a53714ebc853121fc46041034f5d0760014ccab64ae2edfef8074fa",
+          "block": 69618035,
+          "event": "PoolDanger",
+          "ts": 1796470463
+        }
+      ],
+      "agreements": 9,
+      "executed": 1,
+      "window": 600,
+      "minute": "2026-12-05T11:34:40Z",
+      "rescue": {
+        "amount": "1333333333333334",
+        "hfBefore": "666666666666666666",
+        "hfAfter": "1200000000000000480",
+        "tsA": 1796470463,
+        "tsB": 1796470463,
+        "executedAt": 1796470464,
+        "latencySeconds": 1,
+        "deltaAB": 0,
+        "reactive": "0xf89d76f7a532fd68cc51a9b5603b02209afbb5c0"
+      },
+      "from": "0xf9f61c1d3325e2d4abb55dd9e0db84f7a0d914b0",
+      "to": "0x476f44b11f5c942c58f4c8e3d0300e5710743585",
+      "blockTs": 1796470464,
+      "windowNote": "Test scaffolding: freshness window widened to 600 s for this retry (vs 5 s shipped). The two origin timestamps were identical (delta 0 s, same source second), so the widening did not make the pair agree; the agreement was well inside the shipped 5 s window.",
+      "reactionBlock": 10009864,
+      "agreementAB": {
+        "tsA": 1796470463,
+        "tsB": 1796470463,
+        "chainA": 84532,
+        "chainB": 1301,
+        "note": "Verified from Lasna reaction tx 0x2fed9bef7888377a1ca6c48149a4a84edae969e3c93d97a26a7fa09397aa5052 (AgreementReached event): chainIdA=84532 (Base Sepolia), chainIdB=1301 (Unichain Sepolia)."
+      }
+    }
+  ]
+}

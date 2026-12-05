@@ -3,8 +3,9 @@ import path from "node:path";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
-import { shortAddr, shortHash } from "@/components/helpers";
+import { shortAddr, shortHash, longAddr, longHash } from "@/components/helpers";
 import { VerifyBlock, type VerifySpec } from "@/components/VerifyBlock";
+import { LoopsSummary } from "@/components/LoopsSummary";
 
 export const metadata: Metadata = {
   title: "twin-signal — evidence",
@@ -57,6 +58,12 @@ interface RescueExecuted {
   executedAt: number;
   reactive: string;
 }
+interface RefusalTx {
+  tx: string;
+  block: number;
+  leg: string;
+  log: string;
+}
 interface Scenario {
   id: string;
   kind: "negative" | "positive";
@@ -66,6 +73,10 @@ interface Scenario {
   originA: OriginLeg | null;
   originB?: OriginLeg | null;
   deltaSeconds?: number;
+  windowSeconds?: number;
+  refusalReason?: string;
+  refusalTxs?: RefusalTx[];
+  executions?: number;
   reactiveTx: string | null;
   reactiveTxNote?: string;
   reactiveDetail?: string;
@@ -77,6 +88,8 @@ interface Scenario {
   destinationDetail?: string;
   rescueExecuted?: RescueExecuted;
   vaultAfter?: Record<string, string | number | boolean>;
+  retryStack?: Record<string, string>;
+  link?: { label: string; href: string };
 }
 interface LatencyRow {
   scenario: string;
@@ -108,8 +121,25 @@ interface Evidence {
     corroboration: string;
   };
   verification: Record<string, string>;
+  retryAttempts?: Array<{ id: string; result: string; reason: string; latencySample: boolean }>;
   stateAtRecording: Record<string, unknown>;
   sources: { onchainRun: string; verify: string; note: string };
+}
+
+/**
+ * The Base block of the RescueExecuted receipt for `callbackTx`, read from the verified-loops
+ * overlay (public/evidence/loops.json) that LoopsSummary renders. Returns null when the file is
+ * not present; it never invents a number.
+ */
+function readVerifiedLoopBlock(callbackTx: string): number | null {
+  try {
+    const file = path.join(process.cwd(), "public", "evidence", "loops.json");
+    const doc = JSON.parse(fs.readFileSync(file, "utf8")) as { loops?: Array<{ callbackTx?: string; block?: number }> };
+    const hit = doc.loops?.find((l) => (l.callbackTx || "").toLowerCase() === callbackTx.toLowerCase());
+    return typeof hit?.block === "number" ? hit.block : null;
+  } catch {
+    return null;
+  }
 }
 
 export default function EvidencePage() {
@@ -146,12 +176,18 @@ export default function EvidencePage() {
           <Pill>latency sample n={data.latency.sampleCount}</Pill>
         </div>
         <p className="mt-3 text-xs text-text-dim">
+          {data.retryAttempts?.length
+            ? <>Retry attempts after the certified loop ({data.retryAttempts.map((r) => `${r.id}: ${r.result}`).join("; ")}). </>
+            : null}
           <Link href="#verify" className="text-accent hover:underline">Skip to the two-minute verification commands →</Link>
         </p>
       </header>
 
       {/* the agreed run, front and center */}
       <PositiveSummary data={data} txUrl={txUrl} />
+
+      {/* all verified loops, read back from chain (2026-12-05 overlay) */}
+      <LoopsSummary />
 
       {/* deployed addresses */}
       <Section title="Deployed contracts" subtitle="Each address was read back from an RPC after deployment." testId="evidence-contracts">
@@ -177,12 +213,12 @@ export default function EvidencePage() {
                     <td className="p-2 text-text-muted">{ch ? `${ch.name} · ${ch.chainId}` : c.chain}</td>
                     <td className="mono p-2">
                       <a href={addrUrl(c.chain, c.address)} target="_blank" rel="noopener noreferrer" className="hover:underline" title={c.address}>
-                        {shortAddr(c.address)} ↗
+                        {longAddr(c.address)} ↗
                       </a>
                     </td>
                     <td className="mono p-2">
                       <a href={txUrl(c.chain, c.deployTx)} target="_blank" rel="noopener noreferrer" className="hover:underline" title={c.deployTx}>
-                        {shortHash(c.deployTx)} ↗
+                        {longHash(c.deployTx)} ↗
                       </a>
                     </td>
                   </tr>
@@ -202,7 +238,7 @@ export default function EvidencePage() {
       <Section title="Request trace, per scenario" subtitle="Origin A → origin B → Reactive reaction on Lasna → authenticated callback on Base." testId="evidence-scenarios">
         <div className="space-y-3">
           {data.scenarios.map((s) => (
-            <ScenarioCard key={s.id} s={s} data={data} chainOf={chainOf} txUrl={txUrl} />
+            <ScenarioCard key={s.id} s={s} chainOf={chainOf} txUrl={txUrl} />
           ))}
         </div>
       </Section>
@@ -248,7 +284,9 @@ export default function EvidencePage() {
             </table>
           </div>
           <p className="mt-2 text-[11px] text-text-dim">
-            n = {data.latency.sampleCount} is a single recorded agreement loop, not a statistical distribution. {data.latency.corroboration}
+            n = {data.latency.sampleCount} is a single recorded agreement loop, not a statistical distribution.
+            More loops were not obtainable: the platform deactivated our Lasna subscriptions after about 37 minutes
+            of service, so later emits produced no reaction at all. {data.latency.corroboration}
           </p>
         </div>
       </Section>
@@ -259,8 +297,8 @@ export default function EvidencePage() {
           <div className="rounded-lg border border-border bg-bg-elev p-3">
             <h3 className="mb-2 text-xs font-semibold text-text">Wiring / funding</h3>
             <ul className="space-y-1 text-xs">
-              {data.wiring.map((w) => (
-                <li key={w.tx} className="flex flex-wrap items-baseline justify-between gap-2">
+              {data.wiring.map((w, i) => (
+                <li key={w.tx ? `w-${w.tx}` : `w-${i}`} className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="text-text-muted">{w.name}</span>
                   <a href={txUrl(w.chain, w.tx)} target="_blank" rel="noopener noreferrer" className="mono text-accent hover:underline" title={w.tx}>{shortHash(w.tx)} ↗</a>
                 </li>
@@ -270,8 +308,8 @@ export default function EvidencePage() {
           <div className="rounded-lg border border-border bg-bg-elev p-3">
             <h3 className="mb-2 text-xs font-semibold text-text">Position {data.position.id}</h3>
             <ul className="space-y-1 text-xs">
-              {data.position.setup.map((p) => (
-                <li key={p.tx} className="flex flex-wrap items-baseline justify-between gap-2">
+              {data.position.setup.map((p, i) => (
+                <li key={p.tx ? `s-${p.tx}` : `s-${p.step}-${i}`} className="flex flex-wrap items-baseline justify-between gap-2">
                   <span className="text-text-muted">{p.step}</span>
                   <a href={txUrl("base", p.tx)} target="_blank" rel="noopener noreferrer" className="mono text-accent hover:underline" title={p.tx}>{shortHash(p.tx)} ↗</a>
                 </li>
@@ -309,8 +347,8 @@ export default function EvidencePage() {
         <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full text-xs">
             <tbody>
-              {Object.entries(data.verification).map(([k, v]) => (
-                <tr key={k} className="border-b border-border/60 last:border-0">
+              {Object.entries(data.verification).map(([k, v], i) => (
+                <tr key={`${k}-${i}`} className="border-b border-border/60 last:border-0">
                   <td className="p-2 text-text-dim">{k}</td>
                   <td className="mono p-2 text-text">{v}</td>
                 </tr>
@@ -334,6 +372,9 @@ function PositiveSummary({ data, txUrl }: { data: Evidence; txUrl: (k: string, t
   const p = data.scenarios.find((s) => s.kind === "positive");
   const r = p?.rescueExecuted;
   if (!p || !r) return null;
+  // The callback block is read back from the verified-loops table (loops.json, built from the
+  // receipt), never typed into run.json by hand.
+  const positiveBlock = p.callbackTx ? readVerifiedLoopBlock(p.callbackTx) : null;
   return (
     <Section title="The agreement loop" subtitle={p.narrative} testId="evidence-positive">
       <div className="grid gap-3 lg:grid-cols-[1fr_auto_1fr] lg:items-stretch">
@@ -347,6 +388,11 @@ function PositiveSummary({ data, txUrl }: { data: Evidence; txUrl: (k: string, t
           <span className="mt-1 text-[10px] text-text-dim">{p.reactiveDetail}</span>
         </div>
         <LegCard title="Callback" chain="Base Sepolia" chainId={84532} tx={p.callbackTx} blockTs={r.executedAt} href={p.callbackTx ? txUrl("base", p.callbackTx) : null} tone="accent" />
+        {positiveBlock ? (
+          <div className="lg:col-span-3">
+            <Stat k="callback block" v={String(positiveBlock)} accent sub="Base Sepolia · RescueExecuted receipt" />
+          </div>
+        ) : null}
         <div className="lg:col-span-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Stat k="repay" v={`${r.amount} ETH`} sub={r.amountFormula} />
           <Stat k="health factor" v={`${r.healthFactorBefore} → ${r.healthFactorAfter}`} sub={`target ${r.healthFactorAfter}`} />
@@ -365,12 +411,10 @@ function PositiveSummary({ data, txUrl }: { data: Evidence; txUrl: (k: string, t
 
 function ScenarioCard({
   s,
-  data,
   chainOf,
   txUrl,
 }: {
   s: Scenario;
-  data: Evidence;
   chainOf: (k: string) => ChainEvidence | undefined;
   txUrl: (k: string, t: string) => string;
 }) {
@@ -390,7 +434,7 @@ function ScenarioCard({
           <span className="w-5 text-text-dim">3</span>
           <span className="w-20 text-text-muted">Lasna</span>
           {s.reactiveTx ? (
-            <a href={txUrl("lasna", s.reactiveTx)} target="_blank" rel="noopener noreferrer" className="mono text-accent hover:underline" title={s.reactiveTx}>{shortHash(s.reactiveTx)} ↗</a>
+            <a href={txUrl("lasna", s.reactiveTx)} target="_blank" rel="noopener noreferrer" className="mono text-accent hover:underline" title={s.reactiveTx}>{longHash(s.reactiveTx)} ↗</a>
           ) : (
             <span className="text-text-dim">{s.reactiveTxNote ? "reaction(s) recorded with abbreviated hashes" : "—"}</span>
           )}
@@ -401,7 +445,7 @@ function ScenarioCard({
           <span className="w-5 text-text-dim">4</span>
           <span className="w-20 text-text-muted">Callback</span>
           {s.callbackTx ? (
-            <a href={txUrl("base", s.callbackTx)} target="_blank" rel="noopener noreferrer" className="mono text-accent hover:underline" title={s.callbackTx}>{shortHash(s.callbackTx)} ↗</a>
+            <a href={txUrl("base", s.callbackTx)} target="_blank" rel="noopener noreferrer" className="mono text-accent hover:underline" title={s.callbackTx}>{longHash(s.callbackTx)} ↗</a>
           ) : (
             <span className="font-medium text-warn">none — refused, no callback requested</span>
           )}
@@ -411,14 +455,42 @@ function ScenarioCard({
       </ol>
       <p className="mt-2 text-[11px] text-text-dim">{s.flowNote}</p>
       {s.deltaSeconds != null && (
-        <p className="mt-1 text-[11px] text-warn">Δ between origins = {s.deltaSeconds} s, outside the 3 s freshness window.</p>
+        <p className="mt-1 text-[11px] text-warn">
+          Δ between origins = {s.deltaSeconds} s, outside the {s.windowSeconds ?? 5} s freshness window.
+          {s.refusalReason ? ` ${s.refusalReason}` : ""}
+        </p>
       )}
+      {s.refusalTxs?.length ? (
+        <ul className="mt-2 space-y-1 text-[11px]">
+          {s.refusalTxs.map((r, i) => (
+            <li key={r.tx ?? `r-${i}`} className="flex flex-wrap items-baseline gap-2">
+              <a href={txUrl("lasna", r.tx)} target="_blank" rel="noopener noreferrer" className="mono text-accent hover:underline" title={r.tx}>{longHash(r.tx)} ↗</a>
+              <span className="text-text-dim">Lasna {r.block} · {r.leg} · {r.log}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {s.retryStack ? (
+        <dl className="mt-2 grid gap-1 text-[11px] text-text-dim sm:grid-cols-2">
+          {Object.entries(s.retryStack).map(([k, v]) => (
+            <div key={k}>
+              <dt className="inline text-text-muted">{k}: </dt>
+              <dd className="mono inline break-all">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {s.link ? (
+        <p className="mt-2 text-[11px]">
+          <a href={s.link.href} className="text-accent hover:underline">{s.link.label} →</a>
+        </p>
+      ) : null}
       {!negative && s.rescueExecuted && (
         <p className="mt-2 text-[11px] text-text-dim">
           <code>RescueExecuted</code>: position {s.rescueExecuted.positionId}, amount {s.rescueExecuted.amount}, HF {s.rescueExecuted.healthFactorBefore} → {s.rescueExecuted.healthFactorAfter}, tsA {s.rescueExecuted.tsA}, tsB {s.rescueExecuted.tsB}, executedAt {s.rescueExecuted.executedAt}.
         </p>
       )}
-      {negative && <p className="mt-2 text-[11px] text-text-dim">Confirmed by {data.label.toLowerCase()} — {s.destinationDetail}.</p>}
+      {negative && <p className="mt-2 text-[11px] text-text-dim">{s.destinationDetail}</p>}
     </article>
   );
 }
@@ -444,7 +516,7 @@ function TraceRow({
       <span className="w-5 text-text-dim">{n}</span>
       <span className="w-20 text-text-muted">{label}</span>
       {leg?.tx ? (
-        <a href={txUrl(leg.chain, leg.tx)} target="_blank" rel="noopener noreferrer" className="mono text-accent hover:underline" title={leg.tx}>{shortHash(leg.tx)} ↗</a>
+        <a href={txUrl(leg.chain, leg.tx)} target="_blank" rel="noopener noreferrer" className="mono text-accent hover:underline" title={leg.tx}>{longHash(leg.tx)} ↗</a>
       ) : leg ? (
         <span className="text-text-dim">fired · block ts {leg.blockTs ?? "—"} (hash kept abbreviated in the record)</span>
       ) : (

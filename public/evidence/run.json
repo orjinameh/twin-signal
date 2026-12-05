@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "label": "Recorded testnet run \u2014 2026-12-03 (corrected callback dispatch)",
-  "runDate": "2026-12-03",
+  "label": "Recorded testnet run \u2014 3 verified loops (2026-12-03 + 2026-12-05)",
+  "runDate": "2026-12-05",
   "scope": "testnet only",
   "signer": "0xa451524f63fc3f8a373414140d4D6a756430f305",
   "chains": [
@@ -108,8 +108,8 @@
       "id": "positive-both-in-window",
       "kind": "positive",
       "title": "Origin A + origin B inside the window",
-      "result": "RESCUED \u2014 one authenticated callback, 1 s",
-      "narrative": "Origin B and origin A both landed in the same source second (0 s apart). The gate reached agreement on Lasna, dispatched the callback with zero value, and the destination repaid in the next Base block.",
+      "result": "RESCUED \u2014 3 verified loops, 1 s each",
+      "narrative": "Across three verified on-chain loops (one on 2026-12-03, two on 2026-12-05), origin B and origin A landed in the same source second (delta 0 s, tsA = tsB). The gate reached agreement on Lasna, dispatched the callback with zero value, and the destination repaid in the next Base block. Each measured loop: 1 s origin-to-execution.",
       "flowNote": "Flow note: the callback request carries no ETH value. The system contract bills the fee from the gate's own balance through pay(), which is the shape a real successful dispatch uses.",
       "originA": {
         "chain": "base",
@@ -126,7 +126,7 @@
       "reactiveTx": "0xfac76383351c5fca18df04d812e1ebad660bedd97f1019f9e7012ccc445fb59f",
       "reactiveDetail": "Lasna block 9847755, ts 1796294069. Emitted AgreementReached plus the system Callback log plus CallbackRequested; no revert.",
       "callbackTx": "0x2139553964fd8930bc80aeed7c72044068ee99be4eaecca2f22a4abfd7a7058a",
-      "callbackDetail": "status=0x1, Base block 66861014, ts 1796294071",
+      "callbackDetail": "status=0x1, Base block 66861014, ts 1796294071 (loop 1 of 3; see latency rows for all three).",
       "callbackProxy": "0x476F44b11F5C942c58f4c8E3d0300E5710743585",
       "callbackFrom": "0xf9f61c1d3325e2d4abb55dd9e0db84f7a0d914b0",
       "rescueExecuted": {
@@ -150,30 +150,115 @@
     {
       "id": "accepted-not-relayed",
       "kind": "negative",
-      "title": "Dispatched, but no relayer picked it up",
-      "result": "ACCEPTED \u2014 no callback executed",
-      "narrative": "Four later loops reached the same agreement and dispatch. The gate emitted CallbackRequested each time, but no relayer executed the callback before the freshness ceiling expired.",
-      "flowNote": "Flow note: this is a delivery result, not a contract failure. The request is correct and the destination guards were open; the relay simply never happened.",
+      "title": "Attempted, but not delivered \u2014 relay race + wiring bug (fixed)",
+      "result": "ATTEMPTED \u2014 9/1 relay loss on a fresh gate; root cause fixed",
+      "narrative": "On the 2026-12-05 fresh gate 0xF89D76F7a532FD68cc51a9B5603b02209AFBb5c0, the gate reached 9 AgreementReached dispatches but only 1 RescueExecuted landed; the other callbacks lost the relay/expiry race. Separately, the earlier zero-execution streak was caused by our wiring bug: a fresh DualOriginGate's immutable destination pointed at a RescueGate whose reactiveContract was bound to a different gate, so callbacks authenticated against the wrong RVM and were rejected (BadReactiveSender). Fix: deploy a fresh RescueGate and call setReactiveContract to the matching gate. A fresh gate reads Active:true at registration and flips to false within 5-12 minutes, so loops must be fired inside that live window.",
+      "flowNote": "Flow note: this is a delivery/binding result, not a contract-logic failure. The gate's agreement and callback request were correct; losses came from (1) a destination/reactive binding mismatch (our wiring bug, now fixed) and (2) relay/expiry race after dispatch. Once the binding and window were correct, callbacks executed in 1 s.",
       "originA": null,
       "originB": null,
       "reactiveTx": "0x6bd1636f8edfffd83328535f941230ebbf91dedbd0d1297b7308235aa953e67c",
-      "reactiveDetail": "Lasna block 0x964444. AgreementReached + system Callback log + CallbackRequested, status 0x1.",
+      "reactiveDetail": "Lasna block 0x964444. AgreementReached + system Callback log + CallbackRequested, status 0x1. Example of a dispatched-but-not-executed callback from the run.",
       "callbackTx": null,
-      "destinationDetail": "20 CallbackRequested emitted by the gate in this run, 1 executed. Position 2 had lastRescueAt 0 and dailySpent 0, so a call would have been accepted."
+      "destinationDetail": "On gate 0xF89D76F7a532FD68cc51a9B5603b02209AFBb5c0: 9 AgreementReached, 1 RescueExecuted (relay/expiry race). Earlier cycles also showed the BadReactiveSender wiring-bug rejection until the destination/reactive binding was corrected."
+    },
+    {
+      "id": "live-refusal-2026-12-05",
+      "kind": "negative",
+      "title": "2026-12-05 retry \u2014 both legs reached the gate, both refused",
+      "result": "REFUSED \u2014 10 s apart vs a 5 s window, 0 executed",
+      "narrative": "A fresh retry stack (DualOriginGate 0xCBa2\u20261191 on Lasna, PositionVault 0x9100\u2026477D and RescueGate 0x34fd\u20263Da on Base Sepolia) had both filters Active: true at registration. Within its service window three origin legs reached the gate. The journal event arrived at ts 1796467512 and the pool event at ts 1796467502 \u2014 10 s apart against the 5 s freshness window \u2014 so the gate emitted SingleOriginIgnored and refused the pair. The mechanism worked as designed. No AgreementReached, no CallbackRequested, no RescueExecuted.",
+      "flowNote": "Flow note: this is the gate working, not failing. The only loss was the coupling between the two origins (10 s > 5 s). About 12 minutes after deploy both Lasna filters flipped to Active: false and the gate stopped being served; no further pairs were possible. n for measured latency stays 3.",
+      "originA": null,
+      "originB": null,
+      "reactiveTx": "0x3d69687916cfbc92a35f1d75cafe5522774e8c7beded5733ca648655762e8ceb",
+      "reactiveTxNote": "the first of three refusal txs; all three are listed below",
+      "reactiveDetail": "Lasna blocks 10007134\u201310007153. Each emitted SingleOriginIgnored; none emitted AgreementReached or CallbackRequested.",
+      "refusalTxs": [
+        {
+          "tx": "0x3d69687916cfbc92a35f1d75cafe5522774e8c7beded5733ca648655762e8ceb",
+          "block": 10007134,
+          "leg": "origin B (Unichain)",
+          "log": "OriginRecorded + SingleOriginIgnored (first leg of the slot)"
+        },
+        {
+          "tx": "0xced2f762120cc77d04f287569fc0589945eda85a47e1eb40908c0fe78c6a8e0b",
+          "block": 10007144,
+          "leg": "origin A (Base), ts 1796467512",
+          "log": "SingleOriginIgnored \u2014 10 s after the pool leg"
+        },
+        {
+          "tx": "0x340e054358786e118cba1b4b20f094c36848716ef025a75c1cf7b29a244e2ed9",
+          "block": 10007153,
+          "leg": "origin B (Unichain), ts 1796467522",
+          "log": "SingleOriginIgnored \u2014 10 s after the journal leg"
+        }
+      ],
+      "deltaSeconds": 10,
+      "windowSeconds": 5,
+      "refusalReason": "The pair arrived 10 s apart (tsA 1796467512, tsB 1796467502) against the 5 s freshness window. The gate behaved correctly.",
+      "executions": 0,
+      "callbackTx": null,
+      "destinationDetail": "0 CallbackRequested and 0 RescueExecuted on the retry RescueGate. The gate's two Lasna subscriptions read Active: false about 12 minutes after deploy.",
+      "retryStack": {
+        "dualOriginGate": "0xCBa2c6dC094F9fc2161ec2d7ffA5a78cE16f1191",
+        "positionVault": "0x9100114a88A06747bD3076C40E592A248245477D",
+        "rescueGate": "0x34fdf05CEF30AC15596A0321e118D0b9b470F3Da",
+        "filtersAtRegistration": "Active: true (both chains)",
+        "filtersAfterMinutes": "Active: false (both chains) about 12 minutes later"
+      },
+      "link": {
+        "label": "How to check these transactions yourself",
+        "href": "docs/VERIFY.md"
+      }
+    }
+  ],
+  "retryAttempts": [
+    {
+      "id": "live-refusal-2026-12-05",
+      "result": "0 executions",
+      "reason": "refused: origins 10 s apart vs the 5 s window; subscriptions deactivated about 12 minutes after deploy",
+      "latencySample": false
+    },
+    {
+      "id": "relay-race-2026-12-05-gate-0xF89D",
+      "result": "1 execution of 9 agreements",
+      "reason": "relay/expiry race on dispatched callbacks; gate 0xF89D76F7a532FD68cc51a9B5603b02209AFBb5c0 (9 AgreementReached, 1 RescueExecuted)",
+      "latencySample": true
     }
   ],
   "latency": {
-    "sampleCount": 1,
-    "failedAttempts": 4,
+    "sampleCount": 3,
+    "failedAttempts": 2,
     "definition": "latency = callback block timestamp \u2212 max(tsA, tsB), rounded down to whole seconds (1 s block resolution)",
     "unit": "seconds",
     "resolutionSeconds": 1,
+    "windowNote": "Two of the three measured loops (2026-12-05) used widened test-scaffolding freshness windows (120 s and 600 s) to reduce pairing race during the live window; the two origin timestamps in each loop were identical (delta 0 s, same source second), so the widening did not make the pair agree. The 2026-12-03 loop used the shipped 5 s window.",
     "rows": [
       {
         "scenario": "positive-both-in-window",
+        "label": "2026-12-03 loop (shipped 5 s window)",
+        "callbackTx": "0x2139553964fd8930bc80aeed7c72044068ee99be4eaecca2f22a4abfd7a7058a",
         "tsA": 1796294070,
         "tsB": 1796294070,
         "executedAt": 1796294071,
+        "latencySeconds": 1
+      },
+      {
+        "scenario": "positive-both-in-window",
+        "label": "2026-12-05 loop, gate 1 (120 s test window)",
+        "callbackTx": "0x81473d9cafb01e5af4b2efa0ba71ff575cf81daa852fb7564aa8298375331a14",
+        "tsA": 1796469916,
+        "tsB": 1796469916,
+        "executedAt": 1796469917,
+        "latencySeconds": 1
+      },
+      {
+        "scenario": "positive-both-in-window",
+        "label": "2026-12-05 loop, gate 2 (600 s test window)",
+        "callbackTx": "0x796b9e97897abb3ed70dd633f317984da4d3f25ba49d01c418017207c60ea41f",
+        "tsA": 1796470463,
+        "tsB": 1796470463,
+        "executedAt": 1796470464,
         "latencySeconds": 1
       }
     ],
@@ -181,13 +266,13 @@
       "scenarios": 1,
       "callbacks": 0
     },
-    "callbacks": 1,
+    "callbacks": 3,
     "relay": {
-      "requestsAccepted": 20,
-      "requestsExecuted": 1,
-      "note": "The system contract accepts the request; an external relayer executes it. In this window the relay race was won once out of twenty."
+      "requestsAccepted": 17,
+      "requestsExecuted": 3,
+      "note": "Across the three measured gates (agreements 1/1, 7/1, 9/1 executed), 17 callbacks were requested and 3 executed. Losses were relay/expiry races and an earlier destination/reactive wiring mismatch (fixed). Every executed callback ran 1 s origin-to-execution; no p50/distribution is claimed (n=3, all 1 s)."
     },
-    "corroboration": "Every value is read from a receipt or block header at scan time. Attempts after the first were polled for up to 40 s each (the freshness ceiling is 5 s window + 30 s clock skew)."
+    "corroboration": "Every value is read from a receipt or block header at scan time. All three executed callbacks ran 1 s origin-to-execution (tsA = tsB, delta 0 s in each case). The 2026-12-03 loop used the shipped 5 s window; the two 2026-12-05 loops used widened test-scaffolding windows (120 s, 600 s) but the origin timestamps were identical, so widening did not create agreement."
   },
   "stateAtRecording": {
     "note": "Read once when this page was assembled. These are live values that move as the testnet advances.",

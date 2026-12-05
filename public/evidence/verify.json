@@ -1,5 +1,5 @@
 {
-  "intro": "Read-only. Nothing below signs, sends or spends. Needs only `cast` (Foundry) and a network connection.",
+  "intro": "Read-only. Nothing below signs, sends or spends. Needs only `cast` (Foundry) and a network connection. Targets the current deployment (2026-12-03): the stack that proved one end-to-end rescue in 1 s.",
   "eventTopics": {
     "OriginRecorded": "0x141bfc216461a296044fadd30b2ccbd433c5f5f48d3e3cc66b411cc32115a9a3",
     "SingleOriginIgnored": "0x18f0133035f44de498b721911b39ec221c276ee45ddeaa6c6c6abf730fabbf74",
@@ -52,61 +52,118 @@
           "code": "cast code 0x401a136E339e44Bc9c888EccD5213785d9927645 --rpc-url $BASE    # PriceBeacon (origin A)"
         },
         {
-          "code": "cast code 0xCBa2c6dC094F9fc2161ec2d7ffA5a78cE16f1191 --rpc-url $BASE    # PositionVault"
+          "code": "cast code 0x26c88042E636a399DC3569dcf8aa34D8Fba36d8E --rpc-url $BASE    # PositionVault"
         },
         {
-          "code": "cast code 0xc199E6946B482879EE5f02878F2B67d3D1A30a21 --rpc-url $BASE    # RescueGate (destination)"
+          "code": "cast code 0x858c55308dF15eDf960faAe5dE25Fd5C76418616 --rpc-url $BASE    # RescueGate (destination)"
         },
         {
           "code": "cast code 0xE130317d7596166a10C21BECb6ffBE0C62BC8E83 --rpc-url $UNI     # PoolBeacon (origin B)"
         },
         {
-          "code": "cast code 0xFB1007c9aE4e02066fD7A4bf1a22E8f83CCA0e2C --rpc-url $LASNA   # DualOriginGate (reactive)"
+          "code": "cast code 0x583d90e058f5947506E57e629457c29df207aeCb --rpc-url $LASNA   # DualOriginGate (reactive)"
+        },
+        {
+          "code": "cast call 0x858c55308dF15eDf960faAe5dE25Fd5C76418616 \"reactiveContract()(address)\" --rpc-url $BASE   # must be 0x583d90e058f5947506E57e629457c29df207aeCb"
+        }      ]
+    },
+    {
+      "id": "policy",
+      "title": "The stack's policy, read back from chain",
+      "expect": "freshnessWindow 5, clockSkew 30, cooldown 60, repayCap 5e18, dailyCap 2e19, callbackProxy 0x476f…3585.",
+      "commands": [
+        {
+          "code": "export GATE=0x858c55308dF15eDf960faAe5dE25Fd5C76418616"
+        },
+        {
+          "code": "cast call $GATE \"freshnessWindow()(uint256)\" --rpc-url $BASE     # 5"
+        },
+        {
+          "code": "cast call $GATE \"clockSkew()(uint256)\" --rpc-url $BASE           # 30"
+        },
+        {
+          "code": "cast call $GATE \"cooldown()(uint256)\" --rpc-url $BASE            # 60"
+        },
+        {
+          "code": "cast call $GATE \"repayCap()(uint256)\" --rpc-url $BASE            # 5000000000000000000"
+        },
+        {
+          "code": "cast call $GATE \"dailyCap()(uint256)\" --rpc-url $BASE            # 20000000000000000000"
+        },
+        {
+          "code": "cast call $GATE \"callbackProxy()(address)\" --rpc-url $BASE        # 0x476F44b11F5C942c58f4c8E3d0300E5710743585"
+        },
+        {
+          "code": "cast call 0x583d90e058f5947506E57e629457c29df207aeCb \"destination()(address)\" --rpc-url $LASNA   # the RescueGate above"
         }
       ]
     },
     {
       "id": "callback",
       "title": "The callback exists on Base Sepolia and emitted the rescue",
-      "expect": "status 0x1, from 0xf9f61c1d\u202614b0 (the callback proxy, not a wallet), then amount 0x2386f26fc10000 = 0.01 ETH.",
+      "expect": "status 0x1, delivered through the callback proxy by an external relayer; then the RescueExecuted words: amount 2333333333333334, HF 0.5 -> 1.2, latency 1 s.",
       "commands": [
         {
-          "code": "cast receipt 0xca4411c193baeb16a7571b1c1cfdadfc617d4f25a09da4c42b7de4d8bec2f9e9 --rpc-url $BASE | head -3"
+          "code": "cast receipt 0x2139553964fd8930bc80aeed7c72044068ee99be4eaecca2f22a4abfd7a7058a --rpc-url $BASE | grep -E '^(from|to|blockNumber|gasUsed|status) '"
         },
         {
           "code": "# the RescueExecuted event, in-block only (no scan window, no rate limit)"
         },
         {
-          "code": "cast logs --address 0xc199E6946B482879EE5f02878F2B67d3D1A30a21 \\\n  --from-block 65992066 --to-block 65992066 --rpc-url $BASE"
+          "code": "cast logs --address 0x858c55308dF15eDf960faAe5dE25Fd5C76418616 \\\n  --from-block 66861014 --to-block 66861014 --rpc-url $BASE"
         }
       ]
     },
     {
-      "id": "negative",
-      "title": "One origin alone: SingleOriginIgnored, no callback",
-      "expect": "The Lasna receipts below show one log from the gate: SingleOriginIgnored. None contains CallbackRequested, so nothing ever left Lasna.",
+      "id": "state",
+      "title": "The position state the callback left behind",
+      "expect": "debt 1666666666666666, allowance 66666666666666, lastRescueAt 1796294071, dailySpent 2333333333333334.",
       "commands": [
         {
-          "code": "# origin A alone: 2 logs (OriginRecorded count=1, SingleOriginIgnored)"
+          "code": "export VAULT=0x26c88042E636a399DC3569dcf8aa34D8Fba36d8E"
         },
         {
-          "code": "cast receipt 0xdb8db453d4d1ed203795301a9507c18258d1fd3a8562dbee22ce3de66baa3013 --rpc-url $LASNA | grep -E '^(status|logs) '"
+          "code": "cast call $VAULT \"debtOf(uint256)(uint256)\" 1 --rpc-url $BASE             # 1666666666666666"
         },
         {
-          "code": "# origin A then origin B, 42 s apart (> 3 s window): 1 log each, SingleOriginIgnored"
+          "code": "cast call $VAULT \"rescueAllowanceOf(uint256)(uint256)\" 1 --rpc-url $BASE # 66666666666666"
         },
         {
-          "code": "cast receipt 0xb4cc48e108ab0664108d34908b21c3a58fcf2d7915b37bb9f8d0ffe88823005f --rpc-url $LASNA | grep -E '^(status|logs) '"
+          "code": "cast call $GATE \"lastRescueAt(uint256)(uint256)\" 1 --rpc-url $BASE    # 1796294071"
         },
         {
-          "code": "cast receipt 0x3cd64eec776acba167d86cd3fbae338a86b4ca094110e64bac96f7236d209ef4 --rpc-url $LASNA | grep -E '^(status|logs) '"
+          "code": "cast call $GATE \"dailySpent(uint256)(uint256)\" 1 --rpc-url $BASE      # 2333333333333334"
+        }
+      ]
+    },
+    {
+      "id": "origins",
+      "title": "The origin legs exist on their own chains",
+      "expect": "Both receipts are status 1. Origin A is Base block 66861009, origin B is Unichain block 69441642.",
+      "commands": [
+        {
+          "code": "cast receipt 0x0cb05b7a3001e6d8115a03973b6feeb466ba212f1eca63a87ce53d156f9cf177 --rpc-url $BASE | grep -E '^(blockNumber|status) '"
+        },
+        {
+          "code": "cast receipt 0x783172f21d30b1f86855cfa965abf6db5bb42ffe07a3b0bff899259d746a72c9 --rpc-url $UNI | grep -E '^(blockNumber|status) '"
+        }
+      ]
+    },
+    {
+      "id": "reaction",
+      "title": "The Lasna reaction that agreed and dispatched with zero value",
+      "expect": "status 1, Lasna block 9847755, with AgreementReached plus the system Callback log plus CallbackRequested.",
+      "commands": [
+        {
+          "code": "cast receipt 0xfac76383351c5fca18df04d812e1ebad660bedd97f1019f9e7012ccc445fb59f --rpc-url $LASNA | grep -E '^(blockNumber|status|logs) '"
         }
       ]
     }
   ],
   "caveats": [
-    "Superseded deployment: these verification steps reference DualOriginGate 0xFB1007c9..., RescueGate 0xc199E694... and PositionVault 0xCBa2c6dC..., which were replaced when the Lasna subscription went inactive. The hashes are real and stay as history. Current deployment: DualOriginGate 0x937706E61A0e8D3B5FdEd7CF4959aa3012D61543, RescueGate 0x48b39BF618476Ad62836779FAC2718F07e22409B, PositionVault 0x1cf30C0186Fae395c9025dFd3Cb8d86Bd36f9f23. The origin beacons are unchanged.",
-    "The negative-case receipts are the proof: a refusal is a mined transaction with a specific set of logs, so a receipt alone is enough and no log scan is needed.",
-    "If a provider rate-limits the last range, narrow it; the receipt commands above are the load-bearing ones."
+    "n = 3 (small): three verified end-to-end loops, 1 s each (tsA = tsB on all three). This proves the mechanism, not a rate or distribution. The certified loop is on the 2026-12-03 deployment of record; the other two were mined on 2026-12-05 on a separate stack. More loops were not reliably obtainable — the platform deactivated the gate's Lasna subscriptions after about 5–37 minutes of service.",
+    "The gate's two subscriptions are `Active: false` now. Check with `rnk_getFilters` before expecting a new rescue on the live stack. The recorded loops were mined while the subscriptions were live and stay valid regardless.",
+    "Provenance independence, not economic independence: both emitters are contracts the same deployer owns. What is shown is different chain, different emitter, different failure mode.",
+    "Latency is resolved to whole seconds, so below 1 s cannot be measured."
   ]
 }

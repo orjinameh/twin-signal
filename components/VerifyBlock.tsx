@@ -85,7 +85,7 @@ export function VerifyBlock({ spec }: { spec: VerifySpec }) {
             </div>
             <pre className="overflow-x-auto rounded-md bg-bg-elev-2 p-3 text-[11px] leading-[var(--lh-body)] text-text"><code>{step.commands.map((c) => c.code).join("\n")}</code></pre>
             <p className="mt-2 text-[11px] text-text-dim"><strong className="text-text-muted">Expected:</strong> {step.expect}</p>
-            {step.id === "negative" && spec.eventTopics && (
+            {step.id === "reaction" && spec.eventTopics && (
               <dl className="mt-2 grid gap-1 text-[11px] text-text-dim">
                 {Object.entries(spec.eventTopics).map(([name, topic]) => (
                   <div key={name} className="flex flex-wrap items-baseline gap-2">

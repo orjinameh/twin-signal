@@ -4,10 +4,13 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { LoopResponse } from "@/app/api/loop/route";
 import { chains, BASE_SEPOLIA_CALLBACK_PROXY, UNICHAIN_SEPOLIA_CALLBACK_PROXY, SYSTEM_CONTRACT_ADDRESS, BASE_SEPOLIA_CHAIN_ID, UNICHAIN_SEPOLIA_CHAIN_ID, LASNA_CHAIN_ID } from "@/lib/chains";
-import { shortAddr } from "@/components/helpers";
+import { DEFAULT_FRESHNESS_WINDOW_SECONDS } from "@/lib/freshness";
+import { shortAddr, longAddr } from "@/components/helpers";
 
 export default function SetupPage() {
   const [data, setData] = useState<LoopResponse | null>(null);
+  // Explicit load state so a slow chain read is visible (and testable) instead of looking empty.
+  const [loader, setLoader] = useState<"loading" | "ready" | "error">("loading");
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
 
@@ -17,9 +20,12 @@ export default function SetupPage() {
     try {
       const res = await fetch("/api/loop?positionId=1", { cache: "no-store" });
       if (!res.ok) throw new Error(`status ${res.status}`);
-      setData(await res.json());
+      const json = (await res.json()) as LoopResponse;
+      setData(json);
+      setLoader(json && json.ok !== false ? "ready" : "error");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "unknown");
+      setLoader("error");
     } finally {
       setLoading(false);
     }
@@ -37,7 +43,7 @@ export default function SetupPage() {
   const positionVault = data?.positionVault ?? null;
 
   return (
-    <main id="main" className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+    <main id="main" data-loop-state={loader} className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
       <nav className="mb-4 text-sm"><Link href="/" className="inline-flex min-h-[var(--tap)] items-center text-text-muted hover:text-accent">← Dashboard</Link> <span className="text-text-dim">·</span> <Link href="/evidence" className="inline-flex min-h-[var(--tap)] items-center text-text-muted hover:text-accent">Evidence</Link></nav>
       <h1 className="text-[var(--fs-h1)] font-semibold">Setup &amp; proof</h1>
       <p className="mt-1 max-w-2xl text-sm text-text-muted">
@@ -99,9 +105,9 @@ export default function SetupPage() {
       <section className="mt-6">
         <h2 className="mb-2 text-sm font-semibold">Freshness window</h2>
         <p className="max-w-3xl text-xs text-text-muted">
-          Default 3s = one Base Sepolia block (~2s) plus a small relay margin; it is tunable. Missing the window fails
-          closed: Lasna does not request a callback, and RescueGate re-checks both origin timestamps against Base time and
-          rejects stale delivery. A new fresh pair can retry after cooldown.
+          Default {DEFAULT_FRESHNESS_WINDOW_SECONDS} s = one Base Sepolia block (~2 s) plus relay and callback jitter; it is
+          tunable. Missing the window fails closed: Lasna does not request a callback, and RescueGate re-checks both origin
+          timestamps against Base time (30 s skew tolerance) and rejects stale delivery. A new fresh pair can retry after cooldown.
         </p>
       </section>
 
@@ -160,8 +166,8 @@ function Table({ rows }: { rows: Row[] }) {
               <td className="p-2 text-text-muted">{r[1]}{r[2] != null ? ` · ${r[2]}` : ""}</td>
               <td className="mono p-2 text-text">
                 {r[3] == null || r[3] === "" ? <span className="text-text-dim">not configured</span> :
-                  r[4] && r[3].startsWith("0x") ? <a href={`${r[4]}${r[3]}`} target="_blank" rel="noopener noreferrer" className="hover:underline" title={r[3]}>{shortAddr(r[3])} ↗</a> :
-                  r[3].startsWith("0x") ? <span title={r[3]}>{shortAddr(r[3])}</span> : r[3]}
+                  r[4] && r[3].startsWith("0x") ? <a href={`${r[4]}${r[3]}`} target="_blank" rel="noopener noreferrer" className="hover:underline" title={r[3]}>{longAddr(r[3])} ↗</a> :
+                  r[3].startsWith("0x") ? <span title={r[3]}>{longAddr(r[3])}</span> : r[3]}
               </td>
             </tr>
           ))}

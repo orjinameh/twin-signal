@@ -5,6 +5,7 @@ import Link from "next/link";
 import replayFixture from "@/app/data/replay-fixture.json";
 import { GateBadge } from "@/components/GateBadge";
 import { n2, wei } from "@/components/replay-helpers";
+import { DEFAULT_FRESHNESS_WINDOW_SECONDS } from "@/lib/freshness";
 
 /**
  * A03 False-Wick Replay Lab (flag NEXT_PUBLIC_AMPLIFY_REPLAY_LAB).
@@ -36,7 +37,7 @@ export default function ReplayPage() {
       <div className="mt-5 rounded-lg border border-border bg-bg-elev p-4" data-testid="replay-card">
         <div className="mb-3 flex items-center justify-between gap-3">
           <GateBadge state={step === "1/2" ? "1/2_NO_ACTION" : step === "2/2" ? "2/2_RESCUED" : "IDLE"} />
-          <span className="text-xs text-text-dim">{window3(fx.freshnessWindowSeconds)}s freshness window</span>
+          <span className="text-xs text-text-dim">{windowOrDefault(fx.freshnessWindowSeconds)}s freshness window</span>
         </div>
 
         {/* sequence */}
@@ -85,4 +86,4 @@ function Step({ n, active, title, body }: { n: number; active: boolean; title: s
 function Stat({ k, v }: { k: string; v: string }) {
   return <div className="rounded-md border border-border bg-bg-elev-2 p-2"><div className="text-text-dim">{k}</div><div className="mono text-text">{v}</div></div>;
 }
-function window3(v?: number | null): number { return v ?? 3; }
+function windowOrDefault(v?: number | null): number { return v ?? DEFAULT_FRESHNESS_WINDOW_SECONDS; }

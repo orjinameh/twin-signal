@@ -2,13 +2,14 @@
 
 import type { OriginView } from "@/app/api/loop/route";
 import { shortAddr, shortHash, wei } from "./helpers";
+import { DEFAULT_FRESHNESS_WINDOW_SECONDS } from "@/lib/freshness";
 
 export { shortAddr, shortHash, wei };
 
 export function OriginPanel({ o, freshnessWindow, explorerBase, now }: { o: OriginView; freshnessWindow: number | null; explorerBase: string; now: number }) {
   const kindLabel = o.kind === "A" ? "Origin A" : "Origin B";
   const chainRole = o.kind === "A" ? "oracle report" : "AMM spot";
-  const w = freshnessWindow ?? 3;
+  const w = freshnessWindow ?? DEFAULT_FRESHNESS_WINDOW_SECONDS;
   const ageSec = o.timestamp != null ? Math.max(0, now - o.timestamp) : null;
   const fresh = ageSec != null ? ageSec <= w : null;
   const lit = o.danger;

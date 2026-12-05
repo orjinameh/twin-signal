@@ -11,6 +11,7 @@ import { ReceiptCard } from "@/components/ReceiptCard";
 import { ProvenancePanel } from "@/components/ProvenancePanel";
 import { Logo } from "@/components/Logo";
 import { chains, explorerTx, reactscanTx, BASE_SEPOLIA_CALLBACK_PROXY, SYSTEM_CONTRACT_ADDRESS } from "@/lib/chains";
+import { DEFAULT_FRESHNESS_WINDOW_SECONDS } from "@/lib/freshness";
 
 const AMPLIFY_PROVENANCE = process.env.NEXT_PUBLIC_AMPLIFY_PROVENANCE !== "0";
 const AMPLIFY_RECEIPT = process.env.NEXT_PUBLIC_AMPLIFY_RECEIPT !== "0";
@@ -21,6 +22,8 @@ const EMPTY_B: OriginView = { kind: "B", chainId: 1301, chainName: chains.unicha
 
 export default function Home() {
   const [data, setData] = useState<LoopResponse | null>(null);
+  // Explicit load state so a slow chain read is visible (and testable) instead of looking empty.
+  const [loader, setLoader] = useState<"loading" | "ready" | "error">("loading");
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const now = useNow(500);
@@ -32,8 +35,10 @@ export default function Home() {
       const json = (await res.json()) as LoopResponse;
       setData(json);
       setErr(null);
+      setLoader(json && json.ok !== false ? "ready" : "error");
     } catch (e) {
       setErr(e instanceof Error ? e.message : "unknown");
+      setLoader("error");
     } finally {
       setLoading(false);
     }
@@ -49,7 +54,7 @@ export default function Home() {
   const gateState: GateState = data?.gateState ?? "IDLE";
   const originA = data?.originA ?? EMPTY_A;
   const originB = data?.originB ?? EMPTY_B;
-  const windowSeconds = data?.freshnessWindowSeconds ?? 3;
+  const windowSeconds = data?.freshnessWindowSeconds ?? DEFAULT_FRESHNESS_WINDOW_SECONDS;
   const agreed = gateState === "2/2_RESCUED";
   const hf = num(data?.healthFactor);
   const hfAfter = num(data?.healthFactorAfter);
@@ -57,7 +62,7 @@ export default function Home() {
   const capEth = data?.repayCap ? wei(data.repayCap) : null;
 
   return (
-    <main id="main" className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <main id="main" data-loop-state={loader} className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
       {/* header + promise */}
       <header className="mb-6">
         <div className="mb-3 flex items-center justify-between gap-3">
@@ -199,9 +204,11 @@ export default function Home() {
       <section aria-label="Freshness window" className="mb-5 rounded-lg border border-border bg-bg-elev p-4 text-xs">
         <h2 className="mb-1 text-sm font-semibold">Why {windowSeconds}s, and what if it is missed?</h2>
         <p className="text-text-muted">
-          The default window is tunable. The 3s default is one Base Sepolia block (~2s) plus a small relay margin; the second
+          The default window is tunable. The 5 s default covers one Base Sepolia block (~2 s) plus relay and callback
+          jitter, while still rejecting sequential manual sends (a 9 s-apart pair fails). The second
           origin is configured on a faster chain. The window is not the only check: Lasna requires |tsA−tsB| ≤ window and the
-          Base destination re-checks both timestamps against its own clock. If the window is missed, the safe behavior is
+          Base destination re-checks both timestamps against its own clock (30 s skew tolerance, 35 s relay budget).
+          If the window is missed, the safe behavior is
           <strong> do nothing</strong>: no callback, no repay, state reads STALE, and only a new fresh pair can retry after cooldown.
         </p>
       </section>

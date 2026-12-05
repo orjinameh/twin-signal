@@ -3,7 +3,7 @@
   "recordedKind": "local-foundry-replay",
   "recordedNote": "Recorded from a real local Foundry/Anvil execution of the actual contracts (see forge test + script/TriggerWick.s.sol). NOT live public testnet data; NOT a fabricated hash. No public-explorer tx hash is attached because this sequence was not broadcast to a public testnet in this environment.",
   "gateState": "2/2_RESCUED",
-  "freshnessWindowSeconds": 3,
+  "freshnessWindowSeconds": 5,
   "recordedAsset": "bytes32(\"ETH\")",
   "recordedPositionId": "1",
   "originA": {
