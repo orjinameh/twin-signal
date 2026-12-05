@@ -284,9 +284,9 @@ export default function EvidencePage() {
             </table>
           </div>
           <p className="mt-2 text-[11px] text-text-dim">
-            n = {data.latency.sampleCount} is a single recorded agreement loop, not a statistical distribution.
-            More loops were not obtainable: the platform deactivated our Lasna subscriptions after about 37 minutes
-            of service, so later emits produced no reaction at all. {data.latency.corroboration}
+            n = {data.latency.sampleCount} is {data.latency.sampleCount === 1 ? "a single recorded agreement loop" : "a small set of recorded agreement loops"}, not a statistical distribution.
+            More loops were not obtainable: each gate's Lasna subscriptions read Active at registration and went false
+            within about 5–12 minutes, so later emits produced no reaction at all. {data.latency.corroboration}
           </p>
         </div>
       </Section>
